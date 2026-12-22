@@ -1,0 +1,237 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
+          - { target: x86_64-apple-darwin, os: macos-latest }
+          - { target: aarch64-apple-darwin, os: macos-latest }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Refuse a tag that is not the version in Cargo.toml
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME and Cargo.toml says $version."
+            exit 1
+          fi
+
+      - name: Install musl
+        if: endsWith(matrix.target, '-musl')
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      - run: rustup target add "$TARGET"
+      - run: cargo build --release --locked --target "$TARGET"
+
+      - name: Check the version the binary prints
+        run: |
+          # The macOS runner is arm64 and runs the Intel binary only where Rosetta is installed.
+          if [ "$TARGET" = x86_64-apple-darwin ] && ! arch -x86_64 /usr/bin/true; then
+            echo "::warning::No Rosetta on this runner, the Intel binary is not run."
+            exit 0
+          fi
+          said=$("target/$TARGET/release/thence" --version)
+          if [ "$said" != "thence ${GITHUB_REF_NAME#v}" ]; then
+            echo "::error::--version prints '$said'."
+            exit 1
+          fi
+
+      # install.sh and npm/pack.mjs ask for these names.
+      - name: Pack
+        env:
+          # Keeps macOS tar from adding a second file with the binary's attributes.
+          COPYFILE_DISABLE: 1
+        run: |
+          mkdir dist
+          cd dist
+          built=../target/$TARGET/release
+          case "$TARGET" in
+            *-windows-*)
+              asset=thence-$TARGET.zip
+              # Copied here first: 7z keeps the folders of a path it is given.
+              cp "$built/thence.exe" .
+              7z a -tzip "$asset" thence.exe
+              rm thence.exe
+              ;;
+            *)
+              asset=thence-$TARGET.tar.gz
+              tar -czf "$asset" -C "$built" thence
+              ;;
+          esac
+          if command -v sha256sum >/dev/null; then sum=$(sha256sum "$asset"); else sum=$(shasum -a 256 "$asset"); fi
+          # Written by hand: on Windows sha256sum marks the name with an asterisk.
+          printf '%s  %s\n' "${sum%% *}" "$asset" >"$asset.sha256"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.target }}
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      # Fails when the release exists: a released version is never replaced.
+      - run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes \
+            --title "thence ${GITHUB_REF_NAME#v}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  verify:
+    needs: publish
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the release
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          installed=$(THENCE_VERSION=$version THENCE_INSTALL_DIR=$(mktemp -d) sh install.sh)
+          said=$("$installed" --version)
+          if [ "$said" != "thence $version" ]; then
+            echo "::error::$installed --version prints '$said'."
+            exit 1
+          fi
+          echo "THENCE_BIN=$installed" >>"$GITHUB_ENV"
+
+      # The end-to-end tests run the binary at THENCE_BIN: nothing is compiled in this job.
+      # Not on Windows: Node cannot run a Git Bash path.
+      - uses: pnpm/action-setup@v6
+        if: runner.os != 'Windows'
+      - uses: actions/setup-node@v6
+        if: runner.os != 'Windows'
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        if: runner.os != 'Windows'
+      - run: pnpm exec vitest run
+        if: runner.os != 'Windows'
+
+  # install.sh serves the latest release, so one that does not install breaks every new install.
+  # The tag stays: running the whole workflow again publishes it again.
+  withdraw:
+    needs: verify
+    if: failure() && needs.verify.result == 'failure'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - run: gh release delete "$GITHUB_REF_NAME" --yes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  # After verify: an npm version can never be replaced, so only a release that installs goes there.
+  npm:
+    needs: verify
+    if: vars.NPM_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # npm trusts this workflow by this token (trusted publishing) and signs the provenance with it.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Refuse an npm without trusted publishing
+        run: |
+          npm=$(npm --version)
+          echo "npm $npm"
+          if ! printf '%s\n' 11.5.1 "$npm" | sort -VC; then
+            echo "::error::npm is $npm, trusted publishing needs 11.5.1 or later."
+            exit 1
+          fi
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - run: node npm/pack.mjs "${GITHUB_REF_NAME#v}" dist out
+      - name: Publish the packages that are not on npm yet
+        run: |
+          # The launcher is last: it needs the others.
+          for package in out/thence-* out/thence; do
+            name=${package#out/}@${GITHUB_REF_NAME#v}
+            if [ -n "$(npm view "$name" version)" ]; then
+              echo "$name is on npm already."
+            else
+              # `./`: npm reads a bare `a/b` as a GitHub repository.
+              npm publish "./$package" --access public --provenance
+            fi
+          done
+
+  npx:
+    needs: npm
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v6
+        if: runner.os == 'Linux'
+        with:
+          version: 10.17.0
+      - run: npm install -g bun
+        if: runner.os == 'Linux'
+      - name: Run the published package
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          # The registry takes a moment to serve a new version. Each attempt has empty caches: a
+          # runner keeps an install that missed the platform package and would use it again.
+          prints_version() {
+            for attempt in 1 2 3 4 5 6 7 8 9 10; do
+              fresh=$RUNNER_TEMP/$1-$attempt
+              mkdir -p "$fresh"
+              said=$(HOME=$fresh TMPDIR=$fresh npm_config_cache=$fresh "$@" "thence@$version" --version) || true
+              if [ "$said" = "thence $version" ]; then
+                echo "$* prints '$said'."
+                return
+              fi
+              sleep 30
+            done
+            echo "::error::$* prints '$said'."
+            exit 1
+          }
+          prints_version npx --yes
+          if [ "$RUNNER_OS" = Linux ]; then
+            prints_version pnpm dlx
+            prints_version bunx
+          fi

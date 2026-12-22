@@ -1,0 +1,20 @@
+---
+source: tests/snapshots.rs
+expression: summary(&library())
+---
+   read    24 operations, 13 schemas              OpenAPI 3.0.3
+  found    11 objects, 7 belongs-to links, 4 has-many links
+planned    8 of 9 mutations                       7 by ids, 1 by URL
+warning[no-invalidation]  1 mutation invalidates no query
+    POST /v2/contact/message
+warning[no-response]      4 operations describe no response
+    DELETE /v2/books/{id}
+    … 3 more in REPORT.md
+warning[unmatched-id]     1 id name matches no object
+    barcode_id (4 places)
+warning[loose-match]      2 id names matched an object by their ending
+    home_location_id as location (4 places)
+    … 1 more in REPORT.md
+warning[unknown-type]     18 schema parts are written as unknown
+    get_location path/location_id: no schema, so string | number
+    … 17 more in REPORT.md

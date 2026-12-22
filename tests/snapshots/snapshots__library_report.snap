@@ -1,0 +1,72 @@
+---
+source: tests/snapshots.rs
+expression: "file(&library(), \"REPORT.md\")"
+---
+```text
+   read    24 operations, 13 schemas              OpenAPI 3.0.3
+  found    11 objects, 7 belongs-to links, 4 has-many links
+planned    8 of 9 mutations                       7 by ids, 1 by URL
+warning[no-invalidation]  1 mutation invalidates no query
+warning[no-response]      4 operations describe no response
+warning[unmatched-id]     1 id name matches no object
+warning[loose-match]      2 id names matched an object by their ending
+warning[unknown-type]     18 schema parts are written as unknown
+```
+
+## Objects
+
+`author`, `book`, `category`, `edition`, `hold`, `isbn`, `loan`, `location`, `member`, `rack`, `readingList`
+
+## Relations
+
+| Object | Belongs to | Has many | Invalidates |
+| --- | --- | --- | --- |
+| `book` | `isbn`, `location` | `author` | `isbn`, `location`, `rack`, `readingList` |
+| `hold` | `book`, `isbn` |  | `book`, `isbn`, `location`, `rack`, `readingList` |
+| `isbn` |  | `book` |  |
+| `loan` | `book`, `location` |  | `book`, `isbn`, `location`, `rack`, `readingList` |
+| `rack` | `location` | `book` | `location` |
+| `readingList` |  | `book` |  |
+
+## warning[no-invalidation]: 1 mutation invalidates no query
+
+- POST /v2/contact/message
+
+## warning[no-response]: 4 operations describe no response
+
+0 queries are typed unknown; 4 mutations carry no id in their response.
+
+- DELETE /v2/books/{id}
+- PUT /v2/reading_lists/{id}/books/{book_id}
+- PUT /v2/settings/opening-hours
+- POST /v2/contact/message
+
+## warning[unmatched-id]: 1 id name matches no object
+
+- barcode_id (4 places)
+
+## warning[loose-match]: 2 id names matched an object by their ending
+
+- home_location_id as location (4 places)
+- parent_category_id as category (1 place)
+
+## warning[unknown-type]: 18 schema parts are written as unknown
+
+- get_location path/location_id: no schema, so string | number
+- getLocationsEventsByLocationId path/location_id: no schema, so string | number
+- get_book path/id: no schema, so string | number
+- update_book path/id: no schema, so string | number
+- delete_book path/id: no schema, so string | number
+- get_book_detail path/id: no schema, so string | number
+- list_book_loans path/id: no schema, so string | number
+- check_out_book path/id: no schema, so string | number
+- get_loan path/loan_id: no schema, so string | number
+- list_member_loans path/member_id: no schema, so string | number
+- get_author path/author_id: no schema, so string | number
+- get_rack path/id: no schema, so string | number
+- get_reading_list path/id: no schema, so string | number
+- add_to_reading_list path/id: no schema, so string | number
+- add_to_reading_list path/book_id: no schema, so string | number
+- get_category path/id: no schema, so string | number
+- get_edition path/isbn: no schema, so string | number
+- get_hold path/hold_id: no schema, so string | number

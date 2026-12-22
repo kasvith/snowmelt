@@ -1,0 +1,5 @@
+target/
+node_modules/
+# The folders the first npm publish works in (AGENTS.md, "Releasing").
+/assets/
+/out/

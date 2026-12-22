@@ -1,0 +1,19 @@
+{
+  "name": "thence",
+  "version": "0.0.0",
+  "description": "Turns an API description into a typed data package that knows which cached queries each mutation makes stale",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kasvith/thence.git"
+  },
+  "bin": {
+    "thence": "bin/thence.js"
+  },
+  "files": [
+    "bin/"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}

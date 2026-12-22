@@ -1,0 +1,30 @@
+{
+  "name": "thence",
+  "private": false,
+  "type": "module",
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@10.17.0",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "type-check": "tsc --noEmit",
+    "test": "cargo build --release && cargo test && vitest run",
+    "lint": "cargo clippy --all-targets -- -D warnings && oxlint .",
+    "format": "cargo fmt && oxfmt runtime e2e npm",
+    "format:check": "cargo fmt --check && oxfmt --check runtime e2e npm"
+  },
+  "devDependencies": {
+    "@tanstack/query-core": "^5.101.0",
+    "@tanstack/react-query": "^5.101.0",
+    "@tanstack/vue-query": "^5.101.0",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.0.0",
+    "oxfmt": "^0.66.0",
+    "oxlint": "^1.81.0",
+    "react": "^19.0.0",
+    "typescript": "~6.0.3",
+    "vitest": "^1.6.1",
+    "vue": "^3.5.0"
+  }
+}

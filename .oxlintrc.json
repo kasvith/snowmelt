@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // The run time ships to browsers and phones, its tests run in Node.
+  "plugins": ["eslint", "typescript"],
+  "categories": { "correctness": "error" },
+  "env": { "es2026": true, "node": true, "browser": true },
+  "ignorePatterns": [
+    "dist/",
+    "build/",
+    "node_modules/",
+    "coverage/",
+    "*.generated.*",
+    "target/",
+    "/*.config.js",
+    "/*.config.ts",
+    "/*.config.mjs",
+    "/*.config.cjs"
+  ]
+}

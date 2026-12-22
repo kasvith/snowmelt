@@ -1,0 +1,5 @@
+---
+source: tests/snapshots.rs
+expression: "explain(&library(), \"checkout_book\").unwrap_err()"
+---
+no operation is named `checkout_book`; the closest are check_out_book, get_book, delete_book

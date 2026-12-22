@@ -1,0 +1,378 @@
+---
+source: tests/snapshots.rs
+expression: "file(&library(), \"plan.json\")"
+---
+{
+  "version": 3,
+  "objects": {
+    "author": {
+      "invalidates": [
+        "book",
+        "isbn",
+        "location",
+        "rack",
+        "readingList"
+      ]
+    },
+    "book": {
+      "belongsTo": [
+        "isbn",
+        "location"
+      ],
+      "hasMany": [
+        "author"
+      ],
+      "invalidates": [
+        "isbn",
+        "location",
+        "rack",
+        "readingList"
+      ]
+    },
+    "category": {},
+    "edition": {},
+    "hold": {
+      "belongsTo": [
+        "book",
+        "isbn"
+      ],
+      "invalidates": [
+        "book",
+        "isbn",
+        "location",
+        "rack",
+        "readingList"
+      ]
+    },
+    "isbn": {
+      "hasMany": [
+        "book"
+      ]
+    },
+    "loan": {
+      "belongsTo": [
+        "book",
+        "location"
+      ],
+      "invalidates": [
+        "book",
+        "isbn",
+        "location",
+        "rack",
+        "readingList"
+      ]
+    },
+    "location": {},
+    "member": {},
+    "rack": {
+      "belongsTo": [
+        "location"
+      ],
+      "hasMany": [
+        "book"
+      ],
+      "invalidates": [
+        "location"
+      ]
+    },
+    "readingList": {
+      "hasMany": [
+        "book"
+      ]
+    }
+  },
+  "queries": {
+    "getLocationsEventsByLocationId": {
+      "ids": {
+        "location": [
+          "input.location_id"
+        ]
+      }
+    },
+    "get_author": {
+      "ids": {
+        "author": [
+          "input.author_id",
+          "response.id"
+        ]
+      }
+    },
+    "get_book": {
+      "ids": {
+        "/books/{}": [
+          "input.id"
+        ],
+        "author": [
+          "response.author_ids"
+        ],
+        "book": [
+          "input.id",
+          "response.id"
+        ]
+      }
+    },
+    "get_book_detail": {
+      "ids": {
+        "/books/{}": [
+          "input.id"
+        ],
+        "author": [
+          "response.author_ids"
+        ],
+        "book": [
+          "input.id",
+          "response.id"
+        ]
+      }
+    },
+    "get_category": {
+      "ids": {
+        "category": [
+          "input.id",
+          "response.id"
+        ]
+      }
+    },
+    "get_edition": {
+      "collections": [
+        "edition"
+      ],
+      "ids": {
+        "book": [
+          "response.book_ids"
+        ],
+        "isbn": [
+          "input.isbn",
+          "response.isbn"
+        ]
+      }
+    },
+    "get_hold": {
+      "ids": {
+        "hold": [
+          "input.hold_id",
+          "response.id"
+        ]
+      }
+    },
+    "get_loan": {
+      "ids": {
+        "loan": [
+          "input.loan_id",
+          "response.id"
+        ]
+      }
+    },
+    "get_location": {
+      "ids": {
+        "location": [
+          "input.location_id",
+          "response.id"
+        ]
+      }
+    },
+    "get_rack": {
+      "ids": {
+        "book": [
+          "response.slots[].book_id"
+        ],
+        "rack": [
+          "input.id",
+          "response.id"
+        ]
+      }
+    },
+    "get_reading_list": {
+      "ids": {
+        "readingList": [
+          "input.id",
+          "response.id"
+        ]
+      }
+    },
+    "get_settings": {
+      "collections": [
+        "/settings"
+      ]
+    },
+    "list_book_loans": {
+      "collections": [
+        "loan"
+      ],
+      "ids": {
+        "/books/{}": [
+          "input.id"
+        ],
+        "book": [
+          "input.id"
+        ],
+        "loan": [
+          "response[].id"
+        ]
+      }
+    },
+    "list_locations": {
+      "collections": [
+        "/locations",
+        "location"
+      ],
+      "ids": {
+        "location": [
+          "response[].id"
+        ]
+      }
+    },
+    "list_member_loans": {
+      "collections": [
+        "loan"
+      ],
+      "ids": {
+        "loan": [
+          "response[].id"
+        ],
+        "member": [
+          "input.member_id"
+        ]
+      }
+    }
+  },
+  "mutations": {
+    "add_to_reading_list": {
+      "ids": {
+        "book": [
+          "input.book_id"
+        ],
+        "readingList": [
+          "input.id"
+        ]
+      },
+      "invalidates": [
+        "isbn",
+        "location",
+        "rack"
+      ]
+    },
+    "check_out_book": {
+      "ids": {
+        "/books/{}": [
+          "input.id"
+        ],
+        "book": [
+          "input.id",
+          "response.book_id"
+        ],
+        "loan": [
+          "response.id"
+        ],
+        "location": [
+          "response.home_location_id"
+        ]
+      },
+      "invalidates": [
+        "isbn",
+        "rack",
+        "readingList"
+      ]
+    },
+    "create_location": {
+      "ids": {
+        "location": [
+          "response.id"
+        ]
+      },
+      "invalidates": [
+        "/locations"
+      ]
+    },
+    "delete_book": {
+      "ids": {
+        "/books/{}": [
+          "input.id"
+        ],
+        "book": [
+          "input.id"
+        ]
+      },
+      "invalidates": [
+        "isbn",
+        "location",
+        "rack",
+        "readingList"
+      ]
+    },
+    "place_hold": {
+      "ids": {
+        "book": [
+          "input.body.book_id",
+          "response.book_id"
+        ],
+        "hold": [
+          "response.id"
+        ],
+        "isbn": [
+          "input.body.isbn",
+          "response.isbn"
+        ]
+      },
+      "invalidates": [
+        "location",
+        "rack",
+        "readingList"
+      ]
+    },
+    "search": {
+      "ids": {
+        "author": [
+          "response.results[].author_ids",
+          "response.results[].id"
+        ],
+        "book": [
+          "response.results[].id"
+        ],
+        "isbn": [
+          "response.results[].isbn"
+        ],
+        "location": [
+          "input.body.location_ids",
+          "response.results[].location_id"
+        ]
+      },
+      "invalidates": [
+        "rack",
+        "readingList"
+      ]
+    },
+    "send_message": {},
+    "set_opening_hours": {
+      "invalidates": [
+        "/settings"
+      ]
+    },
+    "update_book": {
+      "ids": {
+        "/books/{}": [
+          "input.id"
+        ],
+        "author": [
+          "input.body.author_ids",
+          "response.author_ids"
+        ],
+        "book": [
+          "input.id",
+          "response.id"
+        ],
+        "isbn": [
+          "response.isbn"
+        ],
+        "location": [
+          "input.body.location_id",
+          "response.location_id"
+        ]
+      },
+      "invalidates": [
+        "rack",
+        "readingList"
+      ]
+    }
+  }
+}

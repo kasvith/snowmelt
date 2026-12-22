@@ -1,0 +1,30 @@
+---
+source: tests/snapshots.rs
+expression: "file(&compiled, \"REPORT.md\")"
+---
+```text
+   read    19 operations, 6 schemas               OpenAPI 3.0.4
+  found    3 objects, 1 belongs-to link, 0 has-many links
+planned    11 of 11 mutations                     11 by ids, 0 by URL
+warning[no-response]      5 operations describe no response
+```
+
+## Objects
+
+`order`, `pet`, `user`
+
+## Relations
+
+| Object | Belongs to | Has many | Invalidates |
+| --- | --- | --- | --- |
+| `order` | `pet` |  | `pet` |
+
+## warning[no-response]: 5 operations describe no response
+
+1 query is typed unknown; 4 mutations carry no id in their response.
+
+- DELETE /pet/{petId}
+- DELETE /store/order/{orderId}
+- GET /user/logout
+- PUT /user/{username}
+- DELETE /user/{username}

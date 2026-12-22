@@ -1,0 +1,208 @@
+---
+source: tests/snapshots.rs
+expression: "file(&compiled, \"plan.json\")"
+---
+{
+  "version": 3,
+  "objects": {
+    "order": {
+      "belongsTo": [
+        "pet"
+      ],
+      "invalidates": [
+        "pet"
+      ]
+    },
+    "pet": {},
+    "user": {}
+  },
+  "queries": {
+    "findPetsByStatus": {
+      "collections": [
+        "pet"
+      ],
+      "ids": {
+        "pet": [
+          "response[].id"
+        ]
+      }
+    },
+    "findPetsByTags": {
+      "collections": [
+        "pet"
+      ],
+      "ids": {
+        "pet": [
+          "response[].id"
+        ]
+      }
+    },
+    "getInventory": {
+      "collections": [
+        "/store"
+      ]
+    },
+    "getOrderById": {
+      "ids": {
+        "/store/order/{}": [
+          "input.orderId"
+        ],
+        "order": [
+          "input.orderId",
+          "response.id"
+        ]
+      }
+    },
+    "getPetById": {
+      "ids": {
+        "/pet/{}": [
+          "input.petId"
+        ],
+        "pet": [
+          "input.petId",
+          "response.id"
+        ]
+      }
+    },
+    "getUserByName": {
+      "ids": {
+        "/user/{}": [
+          "input.username"
+        ],
+        "user": [
+          "input.username",
+          "response.id"
+        ]
+      }
+    },
+    "loginUser": {
+      "collections": [
+        "/user",
+        "user"
+      ]
+    },
+    "logoutUser": {
+      "collections": [
+        "/user",
+        "user"
+      ]
+    }
+  },
+  "mutations": {
+    "addPet": {
+      "ids": {
+        "pet": [
+          "input.body.id",
+          "response.id"
+        ]
+      }
+    },
+    "createUser": {
+      "ids": {
+        "user": [
+          "input.body.id",
+          "response.id"
+        ]
+      }
+    },
+    "createUsersWithListInput": {
+      "ids": {
+        "user": [
+          "input.body[].id",
+          "response.id"
+        ]
+      },
+      "invalidates": [
+        "/user"
+      ]
+    },
+    "deleteOrder": {
+      "ids": {
+        "/store/order/{}": [
+          "input.orderId"
+        ],
+        "order": [
+          "input.orderId"
+        ]
+      },
+      "invalidates": [
+        "pet"
+      ]
+    },
+    "deletePet": {
+      "ids": {
+        "/pet/{}": [
+          "input.petId"
+        ],
+        "pet": [
+          "input.petId"
+        ]
+      }
+    },
+    "deleteUser": {
+      "ids": {
+        "/user/{}": [
+          "input.username"
+        ],
+        "user": [
+          "input.username"
+        ]
+      }
+    },
+    "placeOrder": {
+      "ids": {
+        "order": [
+          "input.body.id",
+          "response.id"
+        ],
+        "pet": [
+          "input.body.petId",
+          "response.petId"
+        ]
+      },
+      "invalidates": [
+        "/store"
+      ]
+    },
+    "updatePet": {
+      "ids": {
+        "pet": [
+          "input.body.id",
+          "response.id"
+        ]
+      }
+    },
+    "updatePetWithForm": {
+      "ids": {
+        "/pet/{}": [
+          "input.petId"
+        ],
+        "pet": [
+          "input.petId",
+          "response.id"
+        ]
+      }
+    },
+    "updateUser": {
+      "ids": {
+        "/user/{}": [
+          "input.username"
+        ],
+        "user": [
+          "input.body.id",
+          "input.username"
+        ]
+      }
+    },
+    "uploadFile": {
+      "ids": {
+        "/pet/{}": [
+          "input.petId"
+        ],
+        "pet": [
+          "input.petId"
+        ]
+      }
+    }
+  }
+}

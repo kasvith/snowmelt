@@ -1,0 +1,24 @@
+---
+source: tests/snapshots.rs
+expression: "explain(&library(), \"check_out_book\").unwrap()"
+---
+check_out_book                      POST /v2/books/{id}/check-out
+  ids          /books/{}    input.id
+  ids          book         input.id, response.book_id
+  ids          loan         response.id
+  ids          location     response.home_location_id
+  invalidates  isbn
+  invalidates  rack
+  invalidates  readingList
+  by id        getLocationsEventsByLocationId  input.location_id              location
+  by id        get_book                        input.id, response.id          /books/{}, book
+  by id        get_book_detail                 input.id, response.id          /books/{}, book
+  by id        get_loan                        input.loan_id, response.id     loan
+  by id        get_location                    input.location_id, response.id  location
+  all          get_edition                                                    isbn
+  all          get_rack                                                       rack
+  all          get_reading_list                                               readingList
+  all          list_book_loans                                                collection loan
+  all          list_locations                                                 collection location
+  all          list_member_loans                                              collection loan
+  11 queries: 5 by id, 6 whole

@@ -1,0 +1,5 @@
+package = "@library/data"
+strip = "/v2"
+ids = ["_id", "_ids"]
+keys = ["isbn"]
+tenant = ["member"]

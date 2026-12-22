@@ -1,0 +1,15 @@
+---
+source: tests/snapshots.rs
+expression: "explain(&library(), \"get_book\").unwrap()"
+---
+get_book                            GET /v2/books/{id}
+  ids          /books/{}   input.id
+  ids          author      response.author_ids
+  ids          book        input.id, response.id
+  by id        add_to_reading_list            input.book_id                  book
+  by id        check_out_book                 input.id, response.book_id     /books/{}, book
+  by id        delete_book                    input.id                       /books/{}, book
+  by id        place_hold                     input.body.book_id, response.book_id  book
+  by id        search                         response.results[].author_ids, response.results[].id  author, book
+  by id        update_book                    input.body.author_ids, input.id, response.author_ids, response.id  /books/{}, author, book
+  6 mutations: 6 by id, 0 whole

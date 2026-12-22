@@ -1,0 +1,63 @@
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
+
+/// What differs between APIs, read from a `thence.toml`. Every key is optional.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Conventions {
+  /// The name of the generated package.
+  pub package: String,
+  /// A prefix every path may start with, removed before objects are found: `/api`.
+  pub strip: String,
+  /// How an id name ends: one, then many.
+  pub ids: [String; 2],
+  /// Names that are ids as they are: `symbol`. Each is its own object.
+  pub keys: Vec<String>,
+  /// Objects that are on every record, so a field that names one is not a link.
+  pub tenant: Vec<String>,
+  /// Mutation → objects it makes stale that its input and response never name.
+  pub invalidates: BTreeMap<String, Vec<String>>,
+  /// Mutation → objects whose data it replaces: their queries are reset.
+  pub resets: BTreeMap<String, Vec<String>>,
+}
+
+impl Default for Conventions {
+  fn default() -> Self {
+    Conventions {
+      package: "data".into(),
+      strip: String::new(),
+      ids: ["Id".into(), "Ids".into()],
+      keys: Vec::new(),
+      tenant: vec!["user".into()],
+      invalidates: BTreeMap::new(),
+      resets: BTreeMap::new(),
+    }
+  }
+}
+
+impl Conventions {
+  pub fn from_toml(text: &str) -> Result<Conventions, String> {
+    let conventions: Conventions =
+      toml::from_str(text).map_err(|error| error.message().replace('\n', " "))?;
+    if conventions.ids.iter().any(String::is_empty) {
+      return Err("`ids` needs two endings that are not empty".into());
+    }
+    // A key is an object, and an object that starts with `/` is taken as a path place.
+    if let Some(key) = conventions.keys.iter().find(|key| key.starts_with('/')) {
+      return Err(format!("`keys` has `{key}`: a key cannot start with `/`"));
+    }
+    Ok(conventions)
+  }
+
+  /// Every declaration: its table, its mutation and its objects.
+  pub(crate) fn declarations(&self) -> impl Iterator<Item = (&'static str, &String, &Vec<String>)> {
+    [("invalidates", &self.invalidates), ("resets", &self.resets)]
+      .into_iter()
+      .flat_map(|(table, declared)| {
+        declared
+          .iter()
+          .map(move |(mutation, objects)| (table, mutation, objects))
+      })
+  }
+}

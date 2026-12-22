@@ -1,0 +1,262 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Names that are hard to write",
+    "version": "1"
+  },
+  "paths": {
+    "/things": {
+      "get": {
+        "operationId": "new",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ObjectName"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/things/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "toString",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObjectName"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "hasOwnProperty",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/my-thing"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObjectName"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "valueOf",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "operationId": "class",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/things/{id}/move": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "constructor",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "to-place": {
+                    "type": "string"
+                  },
+                  "thingId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "to-place"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Api"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/things/{id}/notes": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "leftOut",
+        "responses": {}
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ObjectName": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "it's",
+              "back\\\\slash",
+              2,
+              null
+            ]
+          },
+          "parent": {
+            "$ref": "#/components/schemas/ObjectName"
+          },
+          "tree": {
+            "$ref": "#/components/schemas/Tree"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "my-thing": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ObjectName"
+          },
+          {
+            "nullable": true,
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          }
+        ]
+      },
+      "Api": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/Loop"
+          },
+          {
+            "type": "string"
+          }
+        ]
+      },
+      "Loop": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Api"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Loop"
+            }
+          }
+        ]
+      },
+      "Tree": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/components/schemas/Tree"
+        },
+        "nullable": true
+      },
+      "class": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    }
+  }
+}

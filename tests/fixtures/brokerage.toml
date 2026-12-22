@@ -1,0 +1,8 @@
+package = "@example/brokerage"
+strip = "/api"
+
+[invalidates]
+syncAccounts = ["portfolio", "wallet", "mergedPortfolio"]
+
+[resets]
+clearAccount = ["portfolio", "wallet", "mergedPortfolio"]
