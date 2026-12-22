@@ -44,9 +44,8 @@ function pack(version, assets, out) {
     fs.mkdirSync(bin, { recursive: true });
     const windows = os === 'win32';
     const binary = windows ? 'thence.exe' : 'thence';
-    const asset = checked(assets, `thence-${target}${windows ? '.zip' : '.tar.gz'}`);
-    if (windows) execFileSync('unzip', ['-q', asset, binary, '-d', bin]);
-    else execFileSync('tar', ['-xzf', asset, '-C', bin, binary]);
+    const asset = checked(assets, `thence-${target}.tar.gz`);
+    execFileSync('tar', ['-xzf', asset, '-C', bin, binary]);
     fs.chmodSync(join(bin, binary), 0o755);
 
     const { license, repository } = launcher;

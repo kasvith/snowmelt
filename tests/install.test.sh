@@ -27,10 +27,7 @@ sum() {
 release() {
   mkdir -p "$releases/$1"
   printf '#!/bin/sh\necho "thence %s"\n' "$2" >"$root/$4"
-  case "$3" in
-    *.zip) (cd "$root" && zip -q "$releases/$1/$3" "$4") ;;
-    *) tar -czf "$releases/$1/$3" -C "$root" "$4" ;;
-  esac
+  tar -czf "$releases/$1/$3" -C "$root" "$4"
   (cd "$releases/$1" && sum "$3" >"$3.sha256")
 }
 
@@ -111,11 +108,7 @@ Darwin arm64 aarch64-apple-darwin
 EOF
 
 system MINGW64_NT-10.0 x86_64
-windows=thence-x86_64-pc-windows-msvc.zip
-refuses "asks for the zip on Windows" "cannot download $windows"
-if command -v zip >/dev/null && command -v unzip >/dev/null; then
-  release latest/download 9.9.9 "$windows" thence.exe
-  installs "installs thence.exe on Windows" '' thence.exe 9.9.9
-else
-  echo "skipped - installs thence.exe on Windows: zip or unzip is missing"
-fi
+windows=thence-x86_64-pc-windows-msvc.tar.gz
+refuses "asks for the Windows asset on Windows" "cannot download $windows"
+release latest/download 9.9.9 "$windows" thence.exe
+installs "installs thence.exe on Windows" '' thence.exe 9.9.9

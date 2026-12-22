@@ -64,19 +64,10 @@ jobs:
           mkdir dist
           cd dist
           built=../target/$TARGET/release
-          case "$TARGET" in
-            *-windows-*)
-              asset=thence-$TARGET.zip
-              # Copied here first: 7z keeps the folders of a path it is given.
-              cp "$built/thence.exe" .
-              7z a -tzip "$asset" thence.exe
-              rm thence.exe
-              ;;
-            *)
-              asset=thence-$TARGET.tar.gz
-              tar -czf "$asset" -C "$built" thence
-              ;;
-          esac
+          # A tar.gz on Windows too: Git Bash has tar and may have no unzip.
+          case "$TARGET" in *-windows-*) binary=thence.exe ;; *) binary=thence ;; esac
+          asset=thence-$TARGET.tar.gz
+          tar -czf "$asset" -C "$built" "$binary"
           if command -v sha256sum >/dev/null; then sum=$(sha256sum "$asset"); else sum=$(shasum -a 256 "$asset"); fi
           # Written by hand: on Windows sha256sum marks the name with an asterisk.
           printf '%s  %s\n' "${sum%% *}" "$asset" >"$asset.sha256"

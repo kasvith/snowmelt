@@ -42,7 +42,7 @@ main() {
     "Darwin x86_64") asset=thence-x86_64-apple-darwin.tar.gz ;;
     "Darwin arm64") asset=thence-aarch64-apple-darwin.tar.gz ;;
     MINGW*" x86_64" | MSYS*" x86_64" | CYGWIN*" x86_64")
-      asset=thence-x86_64-pc-windows-msvc.zip
+      asset=thence-x86_64-pc-windows-msvc.tar.gz
       binary=thence.exe
       ;;
     *) die "there is no release for $system. $source_hint" ;;
@@ -75,10 +75,7 @@ main() {
     die "$asset does not match its sha256 sum, nothing is installed"
   fi
 
-  case "$asset" in
-    *.zip) unzip -q "$tmp/$asset" "$binary" -d "$tmp" ;;
-    *) tar -xzf "$tmp/$asset" -C "$tmp" "$binary" ;;
-  esac
+  tar -xzf "$tmp/$asset" -C "$tmp" "$binary"
   chmod 755 "$tmp/$binary"
   mv -f "$tmp/$binary" "$dir/$binary"
 

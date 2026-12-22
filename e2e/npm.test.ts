@@ -95,12 +95,10 @@ const platforms = {
   'thence-darwin-x64': ['darwin', 'x64', 'thence-x86_64-apple-darwin.tar.gz'],
   'thence-linux-arm64': ['linux', 'arm64', 'thence-aarch64-unknown-linux-musl.tar.gz'],
   'thence-linux-x64': ['linux', 'x64', 'thence-x86_64-unknown-linux-musl.tar.gz'],
-  'thence-win32-x64': ['win32', 'x64', 'thence-x86_64-pc-windows-msvc.zip'],
+  'thence-win32-x64': ['win32', 'x64', 'thence-x86_64-pc-windows-msvc.tar.gz'],
 } as const;
 
-let skipped = '';
-if (process.platform === 'win32') skipped = ' (skipped: the release job packs on Linux)';
-else if (spawnSync('zip', ['-v']).status !== 0) skipped = ' (skipped: zip is not installed)';
+const skipped = process.platform === 'win32' ? ' (skipped: the release job packs on Linux)' : '';
 
 describe.skipIf(skipped)(`npm/pack.mjs${skipped}`, () => {
   const release = join(temporary, 'release');
@@ -114,18 +112,14 @@ describe.skipIf(skipped)(`npm/pack.mjs${skipped}`, () => {
     mkdirSync(built);
     mkdirSync(release);
     for (const [name, [, , asset]] of Object.entries(platforms)) {
-      const windows = asset.endsWith('.zip');
-      const file = windows ? 'thence.exe' : 'thence';
+      const file = name === 'thence-win32-x64' ? 'thence.exe' : 'thence';
       copyFileSync(binary, join(built, file));
       // Each asset holds other bytes, so a package with the binary of another platform shows.
       writeFileSync(join(built, file), name, { flag: 'a' });
       chmodSync(join(built, file), 0o755);
       const at = join(release, asset);
-      if (windows) execFileSync('zip', ['-qj', at, join(built, file)]);
-      else {
-        const env = { ...process.env, COPYFILE_DISABLE: '1' };
-        execFileSync('tar', ['-czf', at, '-C', built, file], { env });
-      }
+      const env = { ...process.env, COPYFILE_DISABLE: '1' };
+      execFileSync('tar', ['-czf', at, '-C', built, file], { env });
       const sum = createHash('sha256').update(readFileSync(at)).digest('hex');
       writeFileSync(`${at}.sha256`, `${sum}  ${asset}\n`);
     }
