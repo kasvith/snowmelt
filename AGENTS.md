@@ -92,9 +92,11 @@ messages. That includes company names, internal URLs and paths of your machine.
 
 1. Raise `version` in `Cargo.toml`, build so `Cargo.lock` follows, and merge.
 2. Push the tag `v<version>`. The workflow refuses a tag that differs from `Cargo.toml`.
-3. The workflow builds five targets, publishes the release, and installs it on Linux, macOS and
-   Windows. On Linux and macOS it also runs the end-to-end tests on the installed binary; on Windows
-   it checks only `--version`. If any of this fails, it deletes the release and keeps the tag.
+3. The workflow builds five targets on four machines, one per system; the macOS machine builds both
+   of its targets. Before anything is published, each machine packs its binaries and installs them
+   with `install.sh` from the packed files, and on Linux and macOS runs the end-to-end tests on the
+   installed binary; on Windows it checks only `--version`. Then the workflow publishes the release
+   and installs it once from GitHub, on Linux. If that fails, it deletes the release and keeps the tag.
 4. When the repository variable `NPM_PUBLISH` is `true`, the workflow then publishes six packages to
    npm: `snowmelt` and one per platform. It runs the published package with npx, and on Linux also with
    pnpm dlx and bunx.

@@ -12,18 +12,20 @@ defaults:
     shell: bash
 
 jobs:
+  # One machine per system builds, packs and checks its binaries: a macOS runner can take long to get.
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
-          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest }
-          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
-          - { target: x86_64-apple-darwin, os: macos-latest }
-          - { target: aarch64-apple-darwin, os: macos-latest }
-          - { target: x86_64-pc-windows-msvc, os: windows-latest }
+          - { os: ubuntu-latest, targets: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, targets: aarch64-unknown-linux-musl }
+          # The target of the runner is first: it is the one that is installed and tested below.
+          - { os: macos-latest, targets: aarch64-apple-darwin x86_64-apple-darwin }
+          - { os: windows-latest, targets: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
     env:
-      TARGET: ${{ matrix.target }}
+      TARGETS: ${{ matrix.targets }}
     steps:
       - uses: actions/checkout@v7
 
@@ -36,24 +38,30 @@ jobs:
           fi
 
       - name: Install musl
-        if: endsWith(matrix.target, '-musl')
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y musl-tools
 
-      - run: rustup target add "$TARGET"
-      - run: cargo build --release --locked --target "$TARGET"
-
-      - name: Check the version the binary prints
+      - name: Build
         run: |
-          # The macOS runner is arm64 and runs the Intel binary only where Rosetta is installed.
-          if [ "$TARGET" = x86_64-apple-darwin ] && ! arch -x86_64 /usr/bin/true; then
-            echo "::warning::No Rosetta on this runner, the Intel binary is not run."
-            exit 0
-          fi
-          said=$("target/$TARGET/release/snowmelt" --version)
-          if [ "$said" != "snowmelt ${GITHUB_REF_NAME#v}" ]; then
-            echo "::error::--version prints '$said'."
-            exit 1
-          fi
+          for target in $TARGETS; do
+            rustup target add "$target"
+            cargo build --release --locked --target "$target"
+          done
+
+      - name: Check the version each binary prints
+        run: |
+          for target in $TARGETS; do
+            # The macOS runner is arm64 and runs the Intel binary only where Rosetta is installed.
+            if [ "$target" = x86_64-apple-darwin ] && ! arch -x86_64 /usr/bin/true; then
+              echo "::warning::No Rosetta on this runner, the Intel binary is not run."
+              continue
+            fi
+            said=$("target/$target/release/snowmelt" --version)
+            if [ "$said" != "snowmelt ${GITHUB_REF_NAME#v}" ]; then
+              echo "::error::$target: --version prints '$said'."
+              exit 1
+            fi
+          done
 
       # install.sh and npm/pack.mjs ask for these names.
       - name: Pack
@@ -63,18 +71,50 @@ jobs:
         run: |
           mkdir dist
           cd dist
-          built=../target/$TARGET/release
-          # A tar.gz on Windows too: Git Bash has tar and may have no unzip.
-          case "$TARGET" in *-windows-*) binary=snowmelt.exe ;; *) binary=snowmelt ;; esac
-          asset=snowmelt-$TARGET.tar.gz
-          tar -czf "$asset" -C "$built" "$binary"
-          if command -v sha256sum >/dev/null; then sum=$(sha256sum "$asset"); else sum=$(shasum -a 256 "$asset"); fi
-          # Written by hand: on Windows sha256sum marks the name with an asterisk.
-          printf '%s  %s\n' "${sum%% *}" "$asset" >"$asset.sha256"
+          for target in $TARGETS; do
+            # A tar.gz on Windows too: Git Bash has tar and may have no unzip.
+            case "$target" in *-windows-*) binary=snowmelt.exe ;; *) binary=snowmelt ;; esac
+            asset=snowmelt-$target.tar.gz
+            tar -czf "$asset" -C "../target/$target/release" "$binary"
+            if command -v sha256sum >/dev/null; then sum=$(sha256sum "$asset"); else sum=$(shasum -a 256 "$asset"); fi
+            # Written by hand: on Windows sha256sum marks the name with an asterisk.
+            printf '%s  %s\n' "${sum%% *}" "$asset" >"$asset.sha256"
+          done
+
+      # Before anything is published: install.sh takes the packed files as a release in a folder.
+      - name: Install what was packed
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          # On Windows a file URL names the drive: file:///D:/a/…
+          here=$(pwd -W 2>/dev/null || pwd)
+          mkdir -p releases/download
+          cp -R dist "releases/download/v$version"
+          installed=$(SNOWMELT_RELEASES=file:///${here#/}/releases SNOWMELT_VERSION=$version \
+            SNOWMELT_INSTALL_DIR=$(mktemp -d) sh install.sh)
+          said=$("$installed" --version)
+          if [ "$said" != "snowmelt $version" ]; then
+            echo "::error::$installed --version prints '$said'."
+            exit 1
+          fi
+          echo "SNOWMELT_BIN=$installed" >>"$GITHUB_ENV"
+
+      # The end-to-end tests run the binary at SNOWMELT_BIN.
+      # Not on Windows: Node cannot run a Git Bash path.
+      - uses: pnpm/action-setup@v6
+        if: runner.os != 'Windows'
+      - uses: actions/setup-node@v6
+        if: runner.os != 'Windows'
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        if: runner.os != 'Windows'
+      - run: pnpm exec vitest run
+        if: runner.os != 'Windows'
 
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.target }}
+          name: ${{ matrix.os }}
           path: dist/
           if-no-files-found: error
 
@@ -98,13 +138,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
 
+  # The binaries were tested where they were built. This checks the download from GitHub.
   verify:
     needs: publish
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: Install the release
@@ -116,27 +153,12 @@ jobs:
             echo "::error::$installed --version prints '$said'."
             exit 1
           fi
-          echo "SNOWMELT_BIN=$installed" >>"$GITHUB_ENV"
-
-      # The end-to-end tests run the binary at SNOWMELT_BIN: nothing is compiled in this job.
-      # Not on Windows: Node cannot run a Git Bash path.
-      - uses: pnpm/action-setup@v6
-        if: runner.os != 'Windows'
-      - uses: actions/setup-node@v6
-        if: runner.os != 'Windows'
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-        if: runner.os != 'Windows'
-      - run: pnpm exec vitest run
-        if: runner.os != 'Windows'
 
   # install.sh serves the latest release, so one that does not install breaks every new install.
   # The tag stays: running the whole workflow again publishes it again.
   withdraw:
     needs: verify
-    # Also when a verify job was cancelled: then `needs.verify.result` is not `failure`.
+    # Also when verify was cancelled: then `needs.verify.result` is not `failure`.
     if: always() && needs.publish.result == 'success' && needs.verify.result != 'success'
     runs-on: ubuntu-latest
     permissions:
