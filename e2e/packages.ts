@@ -4,10 +4,10 @@ import { fileURLToPath } from 'node:url';
 
 /** The repository root. */
 export const tool = fileURLToPath(new URL('..', import.meta.url));
-/** An installed release when `THENCE_BIN` names one, else what `cargo build --release` makes here. */
+/** An installed release when `SNOWMELT_BIN` names one, else what `cargo build --release` makes here. */
 export const binary =
-  process.env.THENCE_BIN ??
-  join(tool, 'target/release', process.platform === 'win32' ? 'thence.exe' : 'thence');
+  process.env.SNOWMELT_BIN ??
+  join(tool, 'target/release', process.platform === 'win32' ? 'snowmelt.exe' : 'snowmelt');
 
 /** The packages the end-to-end tests build, each from a fixture. */
 export const packages = {
@@ -32,7 +32,7 @@ export const names = Object.keys(packages) as Name[];
 export const folder = (name: Name) => join(tool, 'target/e2e', name);
 
 /** Runs the built binary; `build` and `check` take the definition first, then `--out`. */
-export const thence = (command: 'build' | 'check', name: Name, out = folder(name)) => {
+export const snowmelt = (command: 'build' | 'check', name: Name, out = folder(name)) => {
   const [definition = '', ...rest] = packages[name];
   return execFileSync(binary, [command, definition, '--out', out, ...rest], {
     encoding: 'utf8',

@@ -49,8 +49,8 @@ jobs:
             echo "::warning::No Rosetta on this runner, the Intel binary is not run."
             exit 0
           fi
-          said=$("target/$TARGET/release/thence" --version)
-          if [ "$said" != "thence ${GITHUB_REF_NAME#v}" ]; then
+          said=$("target/$TARGET/release/snowmelt" --version)
+          if [ "$said" != "snowmelt ${GITHUB_REF_NAME#v}" ]; then
             echo "::error::--version prints '$said'."
             exit 1
           fi
@@ -65,8 +65,8 @@ jobs:
           cd dist
           built=../target/$TARGET/release
           # A tar.gz on Windows too: Git Bash has tar and may have no unzip.
-          case "$TARGET" in *-windows-*) binary=thence.exe ;; *) binary=thence ;; esac
-          asset=thence-$TARGET.tar.gz
+          case "$TARGET" in *-windows-*) binary=snowmelt.exe ;; *) binary=snowmelt ;; esac
+          asset=snowmelt-$TARGET.tar.gz
           tar -czf "$asset" -C "$built" "$binary"
           if command -v sha256sum >/dev/null; then sum=$(sha256sum "$asset"); else sum=$(shasum -a 256 "$asset"); fi
           # Written by hand: on Windows sha256sum marks the name with an asterisk.
@@ -93,7 +93,7 @@ jobs:
       - run: |
           case "$GITHUB_REF_NAME" in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
           gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes "$kind" \
-            --title "thence ${GITHUB_REF_NAME#v}"
+            --title "snowmelt ${GITHUB_REF_NAME#v}"
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -110,15 +110,15 @@ jobs:
       - name: Install the release
         run: |
           version=${GITHUB_REF_NAME#v}
-          installed=$(THENCE_VERSION=$version THENCE_INSTALL_DIR=$(mktemp -d) sh install.sh)
+          installed=$(SNOWMELT_VERSION=$version SNOWMELT_INSTALL_DIR=$(mktemp -d) sh install.sh)
           said=$("$installed" --version)
-          if [ "$said" != "thence $version" ]; then
+          if [ "$said" != "snowmelt $version" ]; then
             echo "::error::$installed --version prints '$said'."
             exit 1
           fi
-          echo "THENCE_BIN=$installed" >>"$GITHUB_ENV"
+          echo "SNOWMELT_BIN=$installed" >>"$GITHUB_ENV"
 
-      # The end-to-end tests run the binary at THENCE_BIN: nothing is compiled in this job.
+      # The end-to-end tests run the binary at SNOWMELT_BIN: nothing is compiled in this job.
       # Not on Windows: Node cannot run a Git Bash path.
       - uses: pnpm/action-setup@v6
         if: runner.os != 'Windows'
@@ -136,7 +136,8 @@ jobs:
   # The tag stays: running the whole workflow again publishes it again.
   withdraw:
     needs: verify
-    if: failure() && needs.verify.result == 'failure'
+    # Also when a verify job was cancelled: then `needs.verify.result` is not `failure`.
+    if: always() && needs.publish.result == 'success' && needs.verify.result != 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -178,7 +179,7 @@ jobs:
         run: |
           # The launcher is last: it needs the others. A prerelease stays off the `latest` tag.
           case "$GITHUB_REF_NAME" in *-*) tag=next ;; *) tag=latest ;; esac
-          for package in out/thence-* out/thence; do
+          for package in out/snowmelt-* out/snowmelt; do
             name=${package#out/}@${GITHUB_REF_NAME#v}
             if [ -n "$(npm view "$name" version)" ]; then
               echo "$name is on npm already."
@@ -214,8 +215,8 @@ jobs:
             for attempt in 1 2 3 4 5 6 7 8 9 10; do
               fresh=$RUNNER_TEMP/$1-$attempt
               mkdir -p "$fresh"
-              said=$(HOME=$fresh TMPDIR=$fresh npm_config_cache=$fresh "$@" "thence@$version" --version) || true
-              if [ "$said" = "thence $version" ]; then
+              said=$(HOME=$fresh TMPDIR=$fresh npm_config_cache=$fresh "$@" "snowmelt@$version" --version) || true
+              if [ "$said" = "snowmelt $version" ]; then
                 echo "$* prints '$said'."
                 return
               fi

@@ -1,21 +1,21 @@
 //! One test per rule and per pass of the analysis. Each fails when its rule is removed or inverted.
 use serde_json::{json, Value};
-use thence::{Compiled, Conventions};
+use snowmelt::{Compiled, Conventions};
 
 /// The description read as OpenAPI with these conventions.
 fn compile(text: &str, conventions: &Conventions) -> Result<Compiled, String> {
-  thence::compile(
+  snowmelt::compile(
     text,
-    thence::input(Some("openapi"), text)?,
+    snowmelt::input(Some("openapi"), text)?,
     Some(conventions),
   )
 }
 
 /// What `build` writes for the TypeScript target.
-fn emitted(compiled: &Compiled, source: &str) -> thence::Emitted {
-  thence::emit(
+fn emitted(compiled: &Compiled, source: &str) -> snowmelt::Emitted {
+  snowmelt::emit(
     compiled,
-    thence::output("typescript-tanstack").unwrap(),
+    snowmelt::output("typescript-tanstack").unwrap(),
     source,
   )
 }
@@ -25,7 +25,7 @@ fn emit(compiled: &Compiled, source: &str) -> Vec<(String, String)> {
 }
 
 fn summary(compiled: &Compiled) -> String {
-  thence::summary(compiled, &emitted(compiled, "api.json").warnings)
+  snowmelt::summary(compiled, &emitted(compiled, "api.json").warnings)
 }
 
 /// A whole description around `paths`, with `components`.
@@ -1272,7 +1272,7 @@ fn mutation(compiled: &Compiled, name: &str) -> Value {
 
 /// The rows of `explain` that join a query or a mutation: the label, then the name.
 fn rows(compiled: &Compiled, name: &str) -> Vec<String> {
-  let text = thence::explain(compiled, name).unwrap();
+  let text = snowmelt::explain(compiled, name).unwrap();
   let labels = ["by id", "all", "reset"];
   let row = |line: &str| {
     let label = labels
@@ -1285,7 +1285,7 @@ fn rows(compiled: &Compiled, name: &str) -> Vec<String> {
 }
 
 fn last_line(compiled: &Compiled, name: &str) -> String {
-  let text = thence::explain(compiled, name).unwrap();
+  let text = snowmelt::explain(compiled, name).unwrap();
   text.lines().last().unwrap().trim().to_string()
 }
 
@@ -1323,7 +1323,7 @@ fn a_mutation_resets_a_declared_object_with_every_object_it_invalidates() {
     mutation(&compiled, "clearLibrary"),
     json!({ "resets": ["book", "loan"] })
   );
-  let text = thence::explain(&compiled, "clearLibrary").unwrap();
+  let text = snowmelt::explain(&compiled, "clearLibrary").unwrap();
   assert!(
     text.contains("\n  resets       book\n  resets       loan\n"),
     "{text}"

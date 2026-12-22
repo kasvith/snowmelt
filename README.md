@@ -1,7 +1,7 @@
-# thence
+# snowmelt
 
-[![CI](https://github.com/kasvith/thence/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kasvith/thence/actions/workflows/ci.yml)
-[![License](https://img.shields.io/github/license/kasvith/thence)](LICENSE)
+[![CI](https://github.com/kasvith/snowmelt/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kasvith/snowmelt/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/kasvith/snowmelt)](LICENSE)
 
 Reads an API description (OpenAPI 3), works out at build time which cached queries each mutation
 makes stale, and writes a typed TanStack Query package with a tiny run time. A screen calls the
@@ -12,49 +12,49 @@ mutation; the queries it made stale are fetched again, with no list of keys kept
 Run it without installing it; the three lines do the same:
 
 ```sh
-npx thence build api.json --out src/data
-pnpm dlx thence build api.json --out src/data
-bunx thence build api.json --out src/data
+npx snowmelt build api.json --out src/data
+pnpm dlx snowmelt build api.json --out src/data
+bunx snowmelt build api.json --out src/data
 ```
 
-Or pin it in a project, so its scripts and CI can call `thence`:
+Or pin it in a project, so its scripts and CI can call `snowmelt`:
 
 ```sh
-pnpm add -D thence    # or: npm install -D thence, bun add -d thence
+pnpm add -D snowmelt    # or: npm install -D snowmelt, bun add -d snowmelt
 ```
 
 The npm packages carry the same prebuilt binaries as the releases and need no install script.
 Without Node, install the binary alone:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/kasvith/thence/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/kasvith/snowmelt/main/install.sh | sh
 ```
 
-`THENCE_VERSION` picks a version (default: the latest release), `THENCE_INSTALL_DIR` the folder
+`SNOWMELT_VERSION` picks a version (default: the latest release), `SNOWMELT_INSTALL_DIR` the folder
 (default: `~/.local/bin`). Prebuilt for Linux (x86_64, aarch64), macOS (Intel, Apple silicon) and
 Windows (x86_64, through Git Bash). From source:
 
 ```sh
-cargo install --git https://github.com/kasvith/thence
+cargo install --git https://github.com/kasvith/snowmelt
 ```
 
 ## Usage
 
 ```sh
-thence build <definition> --out <folder>     # write the package, plan.json and REPORT.md
-thence explain <definition> <operation>      # one operation and every operation its plan joins
-thence check <definition> --out <folder>     # fail when the folder differs from what build writes
+snowmelt build <definition> --out <folder>     # write the package, plan.json and REPORT.md
+snowmelt explain <definition> <operation>      # one operation and every operation its plan joins
+snowmelt check <definition> --out <folder>     # fail when the folder differs from what build writes
 ```
 
 Try it on the example in this repository, a small brokerage API:
 
 ```sh
-thence explain tests/fixtures/brokerage.json depositToWallet --conventions tests/fixtures/brokerage.toml
+snowmelt explain tests/fixtures/brokerage.json depositToWallet --conventions tests/fixtures/brokerage.toml
 ```
 
-Each takes `--conventions <file>` (default: a `thence.toml` beside the definition), `--format <input>`
+Each takes `--conventions <file>` (default: a `snowmelt.toml` beside the definition), `--format <input>`
 (default: the kind the text is) and `--target <output>` (default: `typescript-tanstack`). `build`
-also takes `--deny <warning kind>`. `thence build --help` lists the names.
+also takes `--deny <warning kind>`. `snowmelt build --help` lists the names.
 
 ## Using the package
 
@@ -87,7 +87,7 @@ const deposit = useMutation(api.depositToWallet);
 A call also carries `operation`, `params` and `query`. [docs/api-client.md](docs/api-client.md)
 describes every field, a complete `fetch` request, and how to forward to an existing client.
 
-## thence.toml
+## snowmelt.toml
 
 Every key is optional.
 
@@ -143,7 +143,7 @@ pnpm type-check      # tsc
 pnpm format          # rustfmt and oxfmt; `pnpm format:check` only checks
 ```
 
-The end-to-end tests use `target/release/thence`, or the binary `THENCE_BIN` names. [PLAN.md](PLAN.md)
+The end-to-end tests use `target/release/snowmelt`, or the binary `SNOWMELT_BIN` names. [PLAN.md](PLAN.md)
 says where the project is going, [AGENTS.md](AGENTS.md) how to work on it.
 
 ## When TanStack changes

@@ -2,9 +2,9 @@
 
 Guidelines for people and coding agents.
 
-## What thence is
+## What snowmelt is
 
-thence reads an API description and writes a typed data package for an application.
+snowmelt reads an API description and writes a typed data package for an application.
 It works out at build time which cached queries each mutation makes stale.
 The generated package applies that plan, so the application holds no invalidation code.
 
@@ -19,7 +19,7 @@ The generated package applies that plan, so the application holds no invalidatio
 - `install.sh`: installs a released binary on Linux, macOS and Windows (Git Bash).
 - `.github/workflows/`: `ci.yml` checks every pull request, `release.yml` publishes a tag.
 
-`README.md` describes the commands, `thence.toml`, and how to add an input or an output. `PLAN.md`
+`README.md` describes the commands, `snowmelt.toml`, and how to add an input or an output. `PLAN.md`
 says what works and what comes next.
 
 ## Design rules
@@ -30,7 +30,7 @@ says what works and what comes next.
 - Inputs and outputs are plug-ins behind the `Input` and `Output` traits. The analysis knows neither.
 - Only the TanStack output and its run time name TanStack. Its version range is one constant,
   `QUERY_CORE` in `src/output/typescript_tanstack.rs`.
-- The `[invalidates]` and `[resets]` tables of `thence.toml` hold only exceptions the API description
+- The `[invalidates]` and `[resets]` tables of `snowmelt.toml` hold only exceptions the API description
   cannot say. They are never a general invalidation map.
 - Do not guess effects the description does not show. Report what could not be planned.
 
@@ -53,7 +53,7 @@ invalidates, resets. Do not invent plain words for them.
   rules and shares no code with what it tests.
 - Show that a new test can fail: inject the bug, watch the test go red, restore the code.
 - Review snapshot changes line by line. Leave no `*.snap.new` file.
-- Keep `tests/fuzz_thence.proptest-regressions`. It grows only by real findings.
+- Keep `tests/fuzz_snowmelt.proptest-regressions`. It grows only by real findings.
 - Fixtures are public examples only, never a real or private API description.
 
 ## Checks
@@ -75,7 +75,7 @@ shellcheck install.sh tests/install.test.sh
 ```
 
 `pnpm test`, `pnpm lint`, `pnpm format:check` and `pnpm type-check` group all but the last two.
-`THENCE_BIN` names an installed binary for the end-to-end tests to use instead.
+`SNOWMELT_BIN` names an installed binary for the end-to-end tests to use instead.
 
 ## Public repository
 
@@ -96,22 +96,22 @@ messages. That includes company names, internal URLs and paths of your machine.
    Windows. On Linux and macOS it also runs the end-to-end tests on the installed binary; on Windows
    it checks only `--version`. If any of this fails, it deletes the release and keeps the tag.
 4. When the repository variable `NPM_PUBLISH` is `true`, the workflow then publishes six packages to
-   npm: `thence` and one per platform. It runs the published package with npx, and on Linux also with
+   npm: `snowmelt` and one per platform. It runs the published package with npx, and on Linux also with
    pnpm dlx and bunx.
 
 npm trusts this workflow without a token, but only for packages that exist:
 
 - The first npm version creates the six packages and is published by hand, after the GitHub release of
-  that version exists. The platform packages go first, `thence` last:
+  that version exists. The platform packages go first, `snowmelt` last:
 
   ```sh
   gh release download v<version> --dir assets
   node npm/pack.mjs <version> assets out
   npm login
-  for package in ./out/thence-* ./out/thence; do npm publish "$package" --access public || break; done
+  for package in ./out/snowmelt-* ./out/snowmelt; do npm publish "$package" --access public || break; done
   ```
 
-- Then, on npmjs.com, add `kasvith/thence` with the workflow `release.yml` as trusted publisher on each
+- Then, on npmjs.com, add `kasvith/snowmelt` with the workflow `release.yml` as trusted publisher on each
   of the six packages, and set the repository variable `NPM_PUBLISH` to `true`. Do it shortly before the
   next release: a new configuration expires unless it publishes within 2 days. From then on the
   workflow publishes to npm.
@@ -120,7 +120,7 @@ A released version is never replaced. To ship a change, raise the version. An np
 replaced or withdrawn, so npm comes after the release is known to install.
 
 A version with a `-` (`0.2.0-rc.1`) is a prerelease. The workflow marks its GitHub release as one, so
-`install.sh` serves it only when `THENCE_VERSION` names it, and publishes it to npm under the tag
+`install.sh` serves it only when `SNOWMELT_VERSION` names it, and publishes it to npm under the tag
 `next`, not `latest`. By hand, add `--tag next` to `npm publish`.
 
 The asset names in `release.yml`, `install.sh` and `npm/pack.mjs` must agree. Change them together. The

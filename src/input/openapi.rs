@@ -82,7 +82,7 @@ impl Input for OpenApi {
     } = conventions;
     Ok(Read {
       model: Model {
-        thence: 1,
+        snowmelt: 1,
         name: package,
         naming: Naming { ids, keys, tenant },
         types,

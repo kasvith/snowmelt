@@ -2,22 +2,22 @@
 
 use std::fs;
 
-use thence::{explain, Compiled, Conventions};
+use snowmelt::{explain, Compiled, Conventions};
 
 /// The description read as OpenAPI with these conventions.
 fn compile(text: &str, conventions: &Conventions) -> Result<Compiled, String> {
-  thence::compile(
+  snowmelt::compile(
     text,
-    thence::input(Some("openapi"), text)?,
+    snowmelt::input(Some("openapi"), text)?,
     Some(conventions),
   )
 }
 
 /// What `build` writes for the TypeScript target.
-fn emitted(compiled: &Compiled, source: &str) -> thence::Emitted {
-  thence::emit(
+fn emitted(compiled: &Compiled, source: &str) -> snowmelt::Emitted {
+  snowmelt::emit(
     compiled,
-    thence::output("typescript-tanstack").unwrap(),
+    snowmelt::output("typescript-tanstack").unwrap(),
     source,
   )
 }
@@ -27,7 +27,7 @@ fn emit(compiled: &Compiled, source: &str) -> Vec<(String, String)> {
 }
 
 fn summary(compiled: &Compiled) -> String {
-  thence::summary(compiled, &emitted(compiled, "api.json").warnings)
+  snowmelt::summary(compiled, &emitted(compiled, "api.json").warnings)
 }
 
 fn fixture(name: &str) -> String {

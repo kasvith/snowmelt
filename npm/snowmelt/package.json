@@ -1,14 +1,14 @@
 {
-  "name": "thence",
+  "name": "snowmelt",
   "version": "0.0.0",
   "description": "Turns an API description into a typed data package that knows which cached queries each mutation makes stale",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/kasvith/thence.git"
+    "url": "git+https://github.com/kasvith/snowmelt.git"
   },
   "bin": {
-    "thence": "bin/thence.js"
+    "snowmelt": "bin/snowmelt.js"
   },
   "files": [
     "bin/"

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-/// What differs between APIs, read from a `thence.toml`. Every key is optional.
+/// What differs between APIs, read from a `snowmelt.toml`. Every key is optional.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Conventions {

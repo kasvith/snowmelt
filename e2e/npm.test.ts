@@ -19,7 +19,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { binary, tool } from './packages';
 
 const version = /^version = "(.*)"$/m.exec(readFileSync(join(tool, 'Cargo.toml'), 'utf8'))?.[1];
-const temporary = mkdtempSync(join(tmpdir(), 'thence-npm-'));
+const temporary = mkdtempSync(join(tmpdir(), 'snowmelt-npm-'));
 afterAll(() => rmSync(temporary, { recursive: true, force: true }));
 
 const run = (command: string, args: string[]) => {
@@ -28,17 +28,17 @@ const run = (command: string, args: string[]) => {
 };
 
 describe('the npm launcher', () => {
-  const platform = `thence-${process.platform}-${process.arch}`;
-  const file = process.platform === 'win32' ? 'thence.exe' : 'thence';
+  const platform = `snowmelt-${process.platform}-${process.arch}`;
+  const file = process.platform === 'win32' ? 'snowmelt.exe' : 'snowmelt';
 
   /** A `node_modules/` with the launcher, as a package manager lays it out. */
   const project = (name: string) => {
     const modules = join(temporary, name, 'node_modules');
-    cpSync(join(tool, 'npm/thence'), join(modules, 'thence'), { recursive: true });
+    cpSync(join(tool, 'npm/snowmelt'), join(modules, 'snowmelt'), { recursive: true });
     return modules;
   };
   const launch = (modules: string, ...args: string[]) =>
-    run(process.execPath, [join(modules, 'thence/bin/thence.js'), ...args]);
+    run(process.execPath, [join(modules, 'snowmelt/bin/snowmelt.js'), ...args]);
 
   let installed: string;
   beforeAll(() => {
@@ -50,7 +50,7 @@ describe('the npm launcher', () => {
   it('runs the binary of this platform', () => {
     expect(launch(installed, '--version')).toStrictEqual({
       status: 0,
-      stdout: `thence ${version}\n`,
+      stdout: `snowmelt ${version}\n`,
       stderr: '',
     });
   });
@@ -77,7 +77,7 @@ describe('the npm launcher', () => {
     expect({ status, stdout }).toStrictEqual({ status: 1, stdout: '' });
     expect(stderr).toContain(`the package ${platform},`);
     expect(stderr).toContain('optional dependencies');
-    expect(stderr).toContain('cargo install --git https://github.com/kasvith/thence');
+    expect(stderr).toContain('cargo install --git https://github.com/kasvith/snowmelt');
   });
 
   it('says so when the binary cannot be started', () => {
@@ -86,16 +86,16 @@ describe('the npm launcher', () => {
     writeFileSync(join(modules, platform, 'bin', file), '');
     const { status, stderr } = launch(modules, '--version');
     expect(status).toBe(1);
-    expect(stderr).toContain('thence: cannot run ');
+    expect(stderr).toContain('snowmelt: cannot run ');
   });
 });
 
 const platforms = {
-  'thence-darwin-arm64': ['darwin', 'arm64', 'thence-aarch64-apple-darwin.tar.gz'],
-  'thence-darwin-x64': ['darwin', 'x64', 'thence-x86_64-apple-darwin.tar.gz'],
-  'thence-linux-arm64': ['linux', 'arm64', 'thence-aarch64-unknown-linux-musl.tar.gz'],
-  'thence-linux-x64': ['linux', 'x64', 'thence-x86_64-unknown-linux-musl.tar.gz'],
-  'thence-win32-x64': ['win32', 'x64', 'thence-x86_64-pc-windows-msvc.tar.gz'],
+  'snowmelt-darwin-arm64': ['darwin', 'arm64', 'snowmelt-aarch64-apple-darwin.tar.gz'],
+  'snowmelt-darwin-x64': ['darwin', 'x64', 'snowmelt-x86_64-apple-darwin.tar.gz'],
+  'snowmelt-linux-arm64': ['linux', 'arm64', 'snowmelt-aarch64-unknown-linux-musl.tar.gz'],
+  'snowmelt-linux-x64': ['linux', 'x64', 'snowmelt-x86_64-unknown-linux-musl.tar.gz'],
+  'snowmelt-win32-x64': ['win32', 'x64', 'snowmelt-x86_64-pc-windows-msvc.tar.gz'],
 } as const;
 
 const skipped = process.platform === 'win32' ? ' (skipped: the release job packs on Linux)' : '';
@@ -112,7 +112,7 @@ describe.skipIf(skipped)(`npm/pack.mjs${skipped}`, () => {
     mkdirSync(built);
     mkdirSync(release);
     for (const [name, [, , asset]] of Object.entries(platforms)) {
-      const file = name === 'thence-win32-x64' ? 'thence.exe' : 'thence';
+      const file = name === 'snowmelt-win32-x64' ? 'snowmelt.exe' : 'snowmelt';
       copyFileSync(binary, join(built, file));
       // Each asset holds other bytes, so a package with the binary of another platform shows.
       writeFileSync(join(built, file), name, { flag: 'a' });
@@ -127,7 +127,7 @@ describe.skipIf(skipped)(`npm/pack.mjs${skipped}`, () => {
   });
 
   it('writes the launcher and one package per platform, and nothing beside them', () => {
-    expect(readdirSync(out).sort()).toStrictEqual(['thence', ...Object.keys(platforms)]);
+    expect(readdirSync(out).sort()).toStrictEqual(['snowmelt', ...Object.keys(platforms)]);
     expect(readdirSync(join(out, '..'))).toStrictEqual(['out']);
   });
 
@@ -135,23 +135,23 @@ describe.skipIf(skipped)(`npm/pack.mjs${skipped}`, () => {
     expect(manifest(name)).toStrictEqual({
       name,
       version: '1.2.3',
-      description: `The thence binary for ${os} ${cpu}`,
+      description: `The snowmelt binary for ${os} ${cpu}`,
       license: 'Apache-2.0',
-      repository: { type: 'git', url: 'git+https://github.com/kasvith/thence.git' },
+      repository: { type: 'git', url: 'git+https://github.com/kasvith/snowmelt.git' },
       os: [os],
       cpu: [cpu],
       files: ['bin/'],
       preferUnplugged: true,
     });
-    const file = join(out, name, 'bin', os === 'win32' ? 'thence.exe' : 'thence');
+    const file = join(out, name, 'bin', os === 'win32' ? 'snowmelt.exe' : 'snowmelt');
     expect(statSync(file).mode & 0o777).toBe(0o755);
     expect(readFileSync(file).subarray(-name.length).toString()).toBe(name);
   });
 
   it('pins the platform packages in the launcher, which has no install script', () => {
-    const checkedIn = JSON.parse(readFileSync(join(tool, 'npm/thence/package.json'), 'utf8'));
+    const checkedIn = JSON.parse(readFileSync(join(tool, 'npm/snowmelt/package.json'), 'utf8'));
     expect(checkedIn).not.toHaveProperty('scripts');
-    expect(manifest('thence')).toStrictEqual({
+    expect(manifest('snowmelt')).toStrictEqual({
       ...checkedIn,
       version: '1.2.3',
       optionalDependencies: Object.fromEntries(
@@ -169,7 +169,8 @@ describe.skipIf(skipped)(`npm/pack.mjs${skipped}`, () => {
         stdio: 'pipe',
       });
       const [{ files }] = Object.values(JSON.parse(packed)) as [{ files: { path: string }[] }];
-      const file = { thence: 'thence.js', 'thence-win32-x64': 'thence.exe' }[name] ?? 'thence';
+      const file =
+        { snowmelt: 'snowmelt.js', 'snowmelt-win32-x64': 'snowmelt.exe' }[name] ?? 'snowmelt';
       expect(files.map(({ path }) => path).sort(), name).toStrictEqual([
         'LICENSE',
         'README.md',
@@ -179,7 +180,7 @@ describe.skipIf(skipped)(`npm/pack.mjs${skipped}`, () => {
     }
   });
 
-  const asset = platforms['thence-win32-x64'][2];
+  const asset = platforms['snowmelt-win32-x64'][2];
   it.each<[string, string, (release: string) => void]>([
     [
       'a wrong sum',
@@ -203,12 +204,12 @@ describe.skipIf(skipped)(`npm/pack.mjs${skipped}`, () => {
   });
 
   it('refuses an out folder that exists, an unknown argument and a wrong version', () => {
-    const before = readFileSync(join(out, 'thence/package.json'), 'utf8');
+    const before = readFileSync(join(out, 'snowmelt/package.json'), 'utf8');
     expect(pack('1.2.4', release, out)).toMatchObject({
       status: 1,
       stderr: `pack: ${out} exists already\n`,
     });
-    expect(readFileSync(join(out, 'thence/package.json'), 'utf8')).toBe(before);
+    expect(readFileSync(join(out, 'snowmelt/package.json'), 'utf8')).toBe(before);
 
     const other = join(temporary, 'other');
     expect(pack('1.2.3', release, other, '--force')).toMatchObject({

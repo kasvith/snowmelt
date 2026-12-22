@@ -6,7 +6,7 @@ sign-in, the errors. Write it once, around `fetch` or around a client you alread
 
 ```ts
 import { QueryClient } from '@tanstack/query-core'; // or from the React, Vue, Solid… package
-import { createData } from './data'; // the folder `thence build --out` wrote
+import { createData } from './data'; // the folder `snowmelt build --out` wrote
 
 export const { api, mutationCache, invalidate } = createData({ request });
 export const queryClient = new QueryClient({ mutationCache });

@@ -1,13 +1,13 @@
 #!/bin/sh
-# Installs thence from a GitHub release:
-#   curl -fsSL https://raw.githubusercontent.com/kasvith/thence/main/install.sh | sh
-# THENCE_VERSION      0.0.1 or v0.0.1 (default: the latest release)
-# THENCE_INSTALL_DIR  where the binary goes (default: ~/.local/bin)
-# THENCE_RELEASES     base URL of the releases
+# Installs snowmelt from a GitHub release:
+#   curl -fsSL https://raw.githubusercontent.com/kasvith/snowmelt/main/install.sh | sh
+# SNOWMELT_VERSION      0.0.1 or v0.0.1 (default: the latest release)
+# SNOWMELT_INSTALL_DIR  where the binary goes (default: ~/.local/bin)
+# SNOWMELT_RELEASES     base URL of the releases
 set -eu
 
 say() {
-  echo "thence: $*" >&2
+  echo "snowmelt: $*" >&2
 }
 
 die() {
@@ -32,35 +32,35 @@ sum() {
 
 # Called on the last line, so a download of this script that is cut short runs nothing.
 main() {
-  source_hint="To build it from source: cargo install --git https://github.com/kasvith/thence"
+  source_hint="To build it from source: cargo install --git https://github.com/kasvith/snowmelt"
 
   system="$(uname -s) $(uname -m)"
-  binary=thence
+  binary=snowmelt
   case "$system" in
-    "Linux x86_64") asset=thence-x86_64-unknown-linux-musl.tar.gz ;;
-    "Linux aarch64" | "Linux arm64") asset=thence-aarch64-unknown-linux-musl.tar.gz ;;
-    "Darwin x86_64") asset=thence-x86_64-apple-darwin.tar.gz ;;
-    "Darwin arm64") asset=thence-aarch64-apple-darwin.tar.gz ;;
+    "Linux x86_64") asset=snowmelt-x86_64-unknown-linux-musl.tar.gz ;;
+    "Linux aarch64" | "Linux arm64") asset=snowmelt-aarch64-unknown-linux-musl.tar.gz ;;
+    "Darwin x86_64") asset=snowmelt-x86_64-apple-darwin.tar.gz ;;
+    "Darwin arm64") asset=snowmelt-aarch64-apple-darwin.tar.gz ;;
     MINGW*" x86_64" | MSYS*" x86_64" | CYGWIN*" x86_64")
-      asset=thence-x86_64-pc-windows-msvc.tar.gz
-      binary=thence.exe
+      asset=snowmelt-x86_64-pc-windows-msvc.tar.gz
+      binary=snowmelt.exe
       ;;
     *) die "there is no release for $system. $source_hint" ;;
   esac
 
-  base=${THENCE_RELEASES:-https://github.com/kasvith/thence/releases}
-  version=${THENCE_VERSION:-}
+  base=${SNOWMELT_RELEASES:-https://github.com/kasvith/snowmelt/releases}
+  version=${SNOWMELT_VERSION:-}
   if [ -n "$version" ]; then
     from=$base/download/v${version#v}
   else
     from=$base/latest/download
   fi
 
-  dir=${THENCE_INSTALL_DIR:-$HOME/.local/bin}
+  dir=${SNOWMELT_INSTALL_DIR:-$HOME/.local/bin}
   mkdir -p "$dir"
   dir=$(CDPATH='' cd "$dir" && pwd)
   # Inside the install folder, so the last step is a rename and never leaves half a file.
-  tmp=$(mktemp -d "$dir/.thence.XXXXXX")
+  tmp=$(mktemp -d "$dir/.snowmelt.XXXXXX")
   trap 'rm -rf "${tmp:?}"' EXIT
   trap 'exit 1' HUP INT TERM
 

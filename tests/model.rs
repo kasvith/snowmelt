@@ -3,7 +3,7 @@
 
 use std::fs;
 
-use thence::{compile, emit, input, output, Compiled, Conventions};
+use snowmelt::{compile, emit, input, output, Compiled, Conventions};
 
 fn fixture(name: &str) -> String {
   let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
@@ -60,7 +60,7 @@ fn a_model_that_is_not_whole_is_an_error() {
   let broken = model.replacen("\"Pet\"", "\"Pets\"", 1);
   let error = compile(&broken, input(None, &broken).unwrap(), None).unwrap_err();
   assert_eq!(error, "`Pet` is no type of the model");
-  assert!(compile("{\"thence\": 2}", input(Some("model"), "").unwrap(), None).is_err());
+  assert!(compile("{\"snowmelt\": 2}", input(Some("model"), "").unwrap(), None).is_err());
 }
 
 #[test]

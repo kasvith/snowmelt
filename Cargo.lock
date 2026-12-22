@@ -429,6 +429,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bbbb5d9659141646ae647b42fe094daf6c6192d1620870b449d9557f748b2daa"
 
 [[package]]
+name = "snowmelt"
+version = "0.0.1-rc.1"
+dependencies = [
+ "clap",
+ "insta",
+ "proptest",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "strsim"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -456,18 +468,6 @@ dependencies = [
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "thence"
-version = "0.0.1-rc.2"
-dependencies = [
- "clap",
- "insta",
- "proptest",
- "serde",
- "serde_json",
- "toml",
 ]
 
 [[package]]

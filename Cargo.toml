@@ -1,10 +1,10 @@
 [package]
 edition = "2021"
-name = "thence"
-version = "0.0.1-rc.2"
+name = "snowmelt"
+version = "0.0.1-rc.1"
 description = "Reads an API description and writes a typed data package that knows which queries each mutation makes stale"
 license = "Apache-2.0"
-repository = "https://github.com/kasvith/thence"
+repository = "https://github.com/kasvith/snowmelt"
 publish = false
 
 [dependencies]

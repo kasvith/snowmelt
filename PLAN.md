@@ -16,7 +16,7 @@ clients.
   them. It locates ids in inputs and responses. Three join rules decide what a mutation does to a
   query: every copy is stale, the copies with a matching id are stale, or it is untouched. The
   result is `plan.json`, plan version 3.
-- **`thence.toml`:** `package`, `strip`, `ids`, `keys` and `tenant`, and the tables `[invalidates]`
+- **`snowmelt.toml`:** `package`, `strip`, `ids`, `keys` and `tenant`, and the tables `[invalidates]`
   and `[resets]` for account-wide mutations the description cannot express.
 - **API client:** the package sends every call through one `request` function, written around
   `fetch` or an existing client ([docs/api-client.md](docs/api-client.md)).
@@ -36,7 +36,7 @@ Measured on one production API description with 634 operations:
 
 ## Next, in order
 
-1. **Adopt it in a real application.** Generate the package in CI with `thence check`. Move one
+1. **Adopt it in a real application.** Generate the package in CI with `snowmelt check`. Move one
    screen, then one feature at a time. Measure what is deleted.
 2. **Close the gaps** found by reading the output for the production API by hand:
    - A response without a schema becomes `Query<unknown>`. The report undercounts these, because it

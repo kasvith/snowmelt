@@ -7,13 +7,13 @@ use std::process::ExitCode;
 
 use clap::builder::PossibleValuesParser;
 use clap::{Args, Parser, Subcommand};
-use thence::{
+use snowmelt::{
   compile, emit, explain, summary, Compiled, Conventions, Output, INPUTS, KINDS, OUTPUTS,
 };
 
 /// Compiles an API description into a data package with a refresh plan.
 #[derive(Parser)]
-#[command(name = "thence", version)]
+#[command(name = "snowmelt", version)]
 struct Cli {
   #[command(subcommand)]
   command: Command,
@@ -51,7 +51,7 @@ enum Command {
 
 #[derive(Args)]
 struct With {
-  /// A conventions file. Default: a `thence.toml` beside the definition.
+  /// A conventions file. Default: a `snowmelt.toml` beside the definition.
   #[arg(long)]
   conventions: Option<PathBuf>,
   /// The kind of description. Default: the kind the text is.
@@ -74,7 +74,7 @@ fn main() -> ExitCode {
     Err(Failure::Found) => ExitCode::from(1),
     Err(Failure::Stopped(message)) => {
       std::io::stderr()
-        .write_all(format!("thence: {message}\n").as_bytes())
+        .write_all(format!("snowmelt: {message}\n").as_bytes())
         .ok();
       ExitCode::from(2)
     }
@@ -112,7 +112,7 @@ fn run(command: Command) -> Result<(), Failure> {
       if denied.is_empty() {
         Ok(())
       } else {
-        let line = format!("thence: denied: {}\n", denied.join(", "));
+        let line = format!("snowmelt: denied: {}\n", denied.join(", "));
         std::io::stderr().write_all(line.as_bytes()).ok();
         Err(Failure::Found)
       }
@@ -161,7 +161,7 @@ fn run(command: Command) -> Result<(), Failure> {
   }
 }
 
-/// Prints without the panic `print!` gives when the reader has gone: `thence explain … | head`.
+/// Prints without the panic `print!` gives when the reader has gone: `snowmelt explain … | head`.
 fn say(text: &str) {
   std::io::stdout().write_all(text.as_bytes()).ok();
 }
@@ -178,17 +178,17 @@ fn stopped(path: &Path, error: impl std::fmt::Display) -> Failure {
 }
 
 fn load(definition: &Path, with: &With) -> Result<(Compiled, &'static dyn Output), Failure> {
-  let beside = definition.with_file_name("thence.toml");
+  let beside = definition.with_file_name("snowmelt.toml");
   let conventions = match &with.conventions {
     Some(path) => Some(read_conventions(path)?),
     None if beside.is_file() => Some(read_conventions(&beside)?),
     None => None,
   };
   let text = fs::read_to_string(definition).map_err(|error| stopped(definition, error))?;
-  let input = thence::input(with.format.as_deref(), &text).map_err(Failure::Stopped)?;
+  let input = snowmelt::input(with.format.as_deref(), &text).map_err(Failure::Stopped)?;
   let compiled =
     compile(&text, input, conventions.as_ref()).map_err(|error| stopped(definition, error))?;
-  let output = thence::output(&with.target).map_err(Failure::Stopped)?;
+  let output = snowmelt::output(&with.target).map_err(Failure::Stopped)?;
   Ok((compiled, output))
 }
 

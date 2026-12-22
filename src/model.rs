@@ -12,7 +12,7 @@ use crate::{Warning, KINDS};
 #[serde(deny_unknown_fields)]
 pub struct Model {
   /// The version of this format: 1.
-  pub thence: u32,
+  pub snowmelt: u32,
   /// The name a target gives the package it writes: `data`.
   pub name: String,
   pub naming: Naming,

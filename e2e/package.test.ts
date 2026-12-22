@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { type MutationCache, MutationObserver, QueryClient } from '@tanstack/query-core';
 import { describe, expect, it, vi } from 'vitest';
 import type { Call, Operations, Plan, Post, Query } from '../runtime/typescript-tanstack/runtime';
-import { binary, folder, names, packages, thence, tool, type Name } from './packages';
+import { binary, folder, names, packages, snowmelt, tool, type Name } from './packages';
 
 type Loose = Record<string, ((input?: object) => Query<unknown>) & Partial<Post<object, unknown>>>;
 interface Package {
@@ -47,7 +47,7 @@ describe.each(names)('the %s package', (name) => {
       'src/runtime.ts',
       'src/types.ts',
     ]);
-    expect(thence('check', name)).toBe('  check    8 files are up to date\n');
+    expect(snowmelt('check', name)).toBe('  check    8 files are up to date\n');
   });
 
   it('has an api entry of the right kind for every operation', async () => {
@@ -78,7 +78,7 @@ describe.each(names)('the %s package', (name) => {
 
   it('writes the same bytes when built again', () => {
     const again = `${folder(name)}-again`;
-    thence('build', name, again);
+    snowmelt('build', name, again);
     expect(files(again)).toStrictEqual(files(folder(name)));
     for (const file of files(again)) {
       expect(readFileSync(join(again, file)), file).toStrictEqual(
@@ -355,7 +355,7 @@ describe('the deposit check, through the package built from the brokerage descri
   });
 });
 
-/** What `thence explain` prints for a mutation: each query it joins, `all`, `by id` or `reset`. */
+/** What `snowmelt explain` prints for a mutation: each query it joins, `all`, `by id` or `reset`. */
 async function explained(name: Name, mutation: string): Promise<Map<string, string>> {
   const [definition = '', ...rest] = packages[name];
   const { stdout } = await promisify(execFile)(binary, ['explain', definition, mutation, ...rest]);

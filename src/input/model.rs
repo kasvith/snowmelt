@@ -12,14 +12,15 @@ impl Input for ModelInput {
   }
 
   fn detects(&self, text: &str) -> bool {
-    serde_json::from_str::<serde_json::Value>(text).is_ok_and(|value| value.get("thence").is_some())
+    serde_json::from_str::<serde_json::Value>(text)
+      .is_ok_and(|value| value.get("snowmelt").is_some())
   }
 
   fn read(&self, text: &str, conventions: Option<&Conventions>) -> Result<Read, String> {
     let mut model: Model =
-      serde_json::from_str(text).map_err(|error| format!("not a thence model: {error}"))?;
-    if model.thence != 1 {
-      return Err(format!("thence model {}, not 1", model.thence));
+      serde_json::from_str(text).map_err(|error| format!("not a snowmelt model: {error}"))?;
+    if model.snowmelt != 1 {
+      return Err(format!("snowmelt model {}, not 1", model.snowmelt));
     }
     if let Some(conventions) = conventions {
       model.name = conventions.package.clone();
@@ -34,7 +35,7 @@ impl Input for ModelInput {
       }
     }
     Ok(Read {
-      kind: format!("thence model {}", model.thence),
+      kind: format!("snowmelt model {}", model.snowmelt),
       model,
     })
   }

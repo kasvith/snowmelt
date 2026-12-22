@@ -16,7 +16,7 @@ const platforms = {
 };
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const launcher = JSON.parse(fs.readFileSync(join(root, 'npm/thence/package.json'), 'utf8'));
+const launcher = JSON.parse(fs.readFileSync(join(root, 'npm/snowmelt/package.json'), 'utf8'));
 
 function writePackage(folder, manifest, readme) {
   fs.writeFileSync(join(folder, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
@@ -39,17 +39,17 @@ function checked(assets, asset) {
 function pack(version, assets, out) {
   const names = [];
   for (const [target, [os, cpu]] of Object.entries(platforms)) {
-    const name = `thence-${os}-${cpu}`;
+    const name = `snowmelt-${os}-${cpu}`;
     const bin = join(out, name, 'bin');
     fs.mkdirSync(bin, { recursive: true });
     const windows = os === 'win32';
-    const binary = windows ? 'thence.exe' : 'thence';
-    const asset = checked(assets, `thence-${target}.tar.gz`);
+    const binary = windows ? 'snowmelt.exe' : 'snowmelt';
+    const asset = checked(assets, `snowmelt-${target}.tar.gz`);
     execFileSync('tar', ['-xzf', asset, '-C', bin, binary]);
     fs.chmodSync(join(bin, binary), 0o755);
 
     const { license, repository } = launcher;
-    const description = `The thence binary for ${os} ${cpu}`;
+    const description = `The snowmelt binary for ${os} ${cpu}`;
     writePackage(
       join(out, name),
       {
@@ -64,15 +64,15 @@ function pack(version, assets, out) {
         // Yarn Plug'n'Play keeps packages zipped, and a zipped binary cannot be run.
         preferUnplugged: true,
       },
-      `${description}.\nInstall [thence](https://www.npmjs.com/package/thence), which picks the right one.\n`,
+      `${description}.\nInstall [snowmelt](https://www.npmjs.com/package/snowmelt), which picks the right one.\n`,
     );
     names.push(name);
   }
 
   const optionalDependencies = Object.fromEntries(names.map((name) => [name, version]));
-  fs.cpSync(join(root, 'npm/thence'), join(out, 'thence'), { recursive: true });
+  fs.cpSync(join(root, 'npm/snowmelt'), join(out, 'snowmelt'), { recursive: true });
   writePackage(
-    join(out, 'thence'),
+    join(out, 'snowmelt'),
     { ...launcher, version, optionalDependencies },
     fs.readFileSync(join(root, 'README.md'), 'utf8'),
   );
