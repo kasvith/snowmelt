@@ -1,5 +1,8 @@
 # thence
 
+[![CI](https://github.com/kasvith/thence/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kasvith/thence/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/kasvith/thence)](LICENSE)
+
 Reads an API description (OpenAPI 3), works out at build time which cached queries each mutation
 makes stale, and writes a typed TanStack Query package with a tiny run time. A screen calls the
 mutation; the queries it made stale are fetched again, with no list of keys kept by hand.
