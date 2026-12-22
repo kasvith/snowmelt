@@ -117,8 +117,11 @@ npm trusts this workflow without a token, but only for packages that exist:
   workflow publishes to npm.
 
 A released version is never replaced. To ship a change, raise the version. An npm version can never be
-replaced or withdrawn, so npm comes after the release is known to install. The workflow does not
-support prerelease versions (`0.2.0-rc.1`).
+replaced or withdrawn, so npm comes after the release is known to install.
+
+A version with a `-` (`0.2.0-rc.1`) is a prerelease. The workflow marks its GitHub release as one, so
+`install.sh` serves it only when `THENCE_VERSION` names it, and publishes it to npm under the tag
+`next`, not `latest`. By hand, add `--tag next` to `npm publish`.
 
 The asset names in `release.yml`, `install.sh` and `npm/pack.mjs` must agree. Change them together. The
 platform table of the npm packages lives in `npm/pack.mjs` and must agree with the targets in `release.yml`.

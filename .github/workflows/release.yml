@@ -98,8 +98,10 @@ jobs:
           path: dist
           merge-multiple: true
       # Fails when the release exists: a released version is never replaced.
+      # A version with a `-` is a prerelease: it never becomes the latest release that install.sh serves.
       - run: |
-          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes \
+          case "$GITHUB_REF_NAME" in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes "$kind" \
             --title "thence ${GITHUB_REF_NAME#v}"
         env:
           GH_TOKEN: ${{ github.token }}
@@ -183,14 +185,15 @@ jobs:
       - run: node npm/pack.mjs "${GITHUB_REF_NAME#v}" dist out
       - name: Publish the packages that are not on npm yet
         run: |
-          # The launcher is last: it needs the others.
+          # The launcher is last: it needs the others. A prerelease stays off the `latest` tag.
+          case "$GITHUB_REF_NAME" in *-*) tag=next ;; *) tag=latest ;; esac
           for package in out/thence-* out/thence; do
             name=${package#out/}@${GITHUB_REF_NAME#v}
             if [ -n "$(npm view "$name" version)" ]; then
               echo "$name is on npm already."
             else
               # `./`: npm reads a bare `a/b` as a GitHub repository.
-              npm publish "./$package" --access public --provenance
+              npm publish "./$package" --access public --provenance --tag "$tag"
             fi
           done
 
