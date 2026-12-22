@@ -1,6 +1,8 @@
 # snowmelt
 
 [![CI](https://github.com/kasvith/snowmelt/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kasvith/snowmelt/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/snowmelt)](https://www.npmjs.com/package/snowmelt)
+[![Release](https://img.shields.io/github/v/release/kasvith/snowmelt)](https://github.com/kasvith/snowmelt/releases/latest)
 [![License](https://img.shields.io/github/license/kasvith/snowmelt)](LICENSE)
 
 Reads an API description (OpenAPI 3), works out at build time which cached queries each mutation
