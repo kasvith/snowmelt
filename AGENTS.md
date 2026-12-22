@@ -98,7 +98,7 @@ messages. That includes company names, internal URLs and paths of your machine.
    installed binary; on Windows it checks only `--version`. Then the workflow publishes the release
    and installs it once from GitHub, on Linux. If that fails, it deletes the release and keeps the tag.
 4. When the repository variable `NPM_PUBLISH` is `true`, the workflow then publishes six packages to
-   npm: `snowmelt` and one per platform. It runs the published package with npx, and on Linux also with
+   npm: `snowmelt` and one per platform under the scope `@kasvith`. It runs the published package with npx, and on Linux also with
    pnpm dlx and bunx.
 
 npm trusts this workflow without a token, but only for packages that exist:
@@ -110,7 +110,7 @@ npm trusts this workflow without a token, but only for packages that exist:
   gh release download v<version> --dir assets
   node npm/pack.mjs <version> assets out
   npm login
-  for package in ./out/snowmelt-* ./out/snowmelt; do npm publish "$package" --access public || break; done
+  for package in ./out/@kasvith/* ./out/snowmelt; do npm publish "$package" --access public || break; done
   ```
 
 - Then, on npmjs.com, add `kasvith/snowmelt` with the workflow `release.yml` as trusted publisher on each

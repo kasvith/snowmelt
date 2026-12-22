@@ -39,7 +39,7 @@ function checked(assets, asset) {
 function pack(version, assets, out) {
   const names = [];
   for (const [target, [os, cpu]] of Object.entries(platforms)) {
-    const name = `snowmelt-${os}-${cpu}`;
+    const name = `@kasvith/snowmelt-${os}-${cpu}`;
     const bin = join(out, name, 'bin');
     fs.mkdirSync(bin, { recursive: true });
     const windows = os === 'win32';

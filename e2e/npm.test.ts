@@ -28,7 +28,7 @@ const run = (command: string, args: string[]) => {
 };
 
 describe('the npm launcher', () => {
-  const platform = `snowmelt-${process.platform}-${process.arch}`;
+  const platform = `@kasvith/snowmelt-${process.platform}-${process.arch}`;
   const file = process.platform === 'win32' ? 'snowmelt.exe' : 'snowmelt';
 
   /** A `node_modules/` with the launcher, as a package manager lays it out. */
@@ -91,11 +91,11 @@ describe('the npm launcher', () => {
 });
 
 const platforms = {
-  'snowmelt-darwin-arm64': ['darwin', 'arm64', 'snowmelt-aarch64-apple-darwin.tar.gz'],
-  'snowmelt-darwin-x64': ['darwin', 'x64', 'snowmelt-x86_64-apple-darwin.tar.gz'],
-  'snowmelt-linux-arm64': ['linux', 'arm64', 'snowmelt-aarch64-unknown-linux-musl.tar.gz'],
-  'snowmelt-linux-x64': ['linux', 'x64', 'snowmelt-x86_64-unknown-linux-musl.tar.gz'],
-  'snowmelt-win32-x64': ['win32', 'x64', 'snowmelt-x86_64-pc-windows-msvc.tar.gz'],
+  '@kasvith/snowmelt-darwin-arm64': ['darwin', 'arm64', 'snowmelt-aarch64-apple-darwin.tar.gz'],
+  '@kasvith/snowmelt-darwin-x64': ['darwin', 'x64', 'snowmelt-x86_64-apple-darwin.tar.gz'],
+  '@kasvith/snowmelt-linux-arm64': ['linux', 'arm64', 'snowmelt-aarch64-unknown-linux-musl.tar.gz'],
+  '@kasvith/snowmelt-linux-x64': ['linux', 'x64', 'snowmelt-x86_64-unknown-linux-musl.tar.gz'],
+  '@kasvith/snowmelt-win32-x64': ['win32', 'x64', 'snowmelt-x86_64-pc-windows-msvc.tar.gz'],
 } as const;
 
 const skipped = process.platform === 'win32' ? ' (skipped: the release job packs on Linux)' : '';
@@ -112,7 +112,7 @@ describe.skipIf(skipped)(`npm/pack.mjs${skipped}`, () => {
     mkdirSync(built);
     mkdirSync(release);
     for (const [name, [, , asset]] of Object.entries(platforms)) {
-      const file = name === 'snowmelt-win32-x64' ? 'snowmelt.exe' : 'snowmelt';
+      const file = name === '@kasvith/snowmelt-win32-x64' ? 'snowmelt.exe' : 'snowmelt';
       copyFileSync(binary, join(built, file));
       // Each asset holds other bytes, so a package with the binary of another platform shows.
       writeFileSync(join(built, file), name, { flag: 'a' });
@@ -127,7 +127,10 @@ describe.skipIf(skipped)(`npm/pack.mjs${skipped}`, () => {
   });
 
   it('writes the launcher and one package per platform, and nothing beside them', () => {
-    expect(readdirSync(out).sort()).toStrictEqual(['snowmelt', ...Object.keys(platforms)]);
+    expect(readdirSync(out).sort()).toStrictEqual(['@kasvith', 'snowmelt']);
+    expect(readdirSync(join(out, '@kasvith')).sort()).toStrictEqual(
+      Object.keys(platforms).map((name) => name.slice('@kasvith/'.length)),
+    );
     expect(readdirSync(join(out, '..'))).toStrictEqual(['out']);
   });
 
@@ -161,7 +164,7 @@ describe.skipIf(skipped)(`npm/pack.mjs${skipped}`, () => {
   });
 
   it('makes npm publish the binary or the launcher and no stray file', () => {
-    for (const name of readdirSync(out)) {
+    for (const name of ['snowmelt', ...Object.keys(platforms)]) {
       // `./`: npm reads a bare `a/b` as a GitHub repository.
       const packed = execFileSync('npm', ['pack', './', '--dry-run', '--json'], {
         cwd: join(out, name),
@@ -170,7 +173,8 @@ describe.skipIf(skipped)(`npm/pack.mjs${skipped}`, () => {
       });
       const [{ files }] = Object.values(JSON.parse(packed)) as [{ files: { path: string }[] }];
       const file =
-        { snowmelt: 'snowmelt.js', 'snowmelt-win32-x64': 'snowmelt.exe' }[name] ?? 'snowmelt';
+        { snowmelt: 'snowmelt.js', '@kasvith/snowmelt-win32-x64': 'snowmelt.exe' }[name] ??
+        'snowmelt';
       expect(files.map(({ path }) => path).sort(), name).toStrictEqual([
         'LICENSE',
         'README.md',
@@ -180,7 +184,7 @@ describe.skipIf(skipped)(`npm/pack.mjs${skipped}`, () => {
     }
   });
 
-  const asset = platforms['snowmelt-win32-x64'][2];
+  const asset = platforms['@kasvith/snowmelt-win32-x64'][2];
   it.each<[string, string, (release: string) => void]>([
     [
       'a wrong sum',

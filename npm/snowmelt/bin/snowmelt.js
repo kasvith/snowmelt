@@ -7,9 +7,9 @@ const file = process.platform === 'win32' ? 'snowmelt.exe' : 'snowmelt';
 
 let binary;
 try {
-  binary = require.resolve(`snowmelt-${platform}/bin/${file}`);
+  binary = require.resolve(`@kasvith/snowmelt-${platform}/bin/${file}`);
 } catch {
-  console.error(`snowmelt: the package snowmelt-${platform}, which holds the binary for ${platform}, is not installed.
+  console.error(`snowmelt: the package @kasvith/snowmelt-${platform}, which holds the binary for ${platform}, is not installed.
 Usually the install left out optional dependencies: install again with them.
 If there is no such package for this system, use the install script or build from source:
   curl -fsSL https://raw.githubusercontent.com/kasvith/snowmelt/main/install.sh | sh

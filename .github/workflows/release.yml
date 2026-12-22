@@ -201,7 +201,7 @@ jobs:
         run: |
           # The launcher is last: it needs the others. A prerelease stays off the `latest` tag.
           case "$GITHUB_REF_NAME" in *-*) tag=next ;; *) tag=latest ;; esac
-          for package in out/snowmelt-* out/snowmelt; do
+          for package in out/@kasvith/* out/snowmelt; do
             name=${package#out/}@${GITHUB_REF_NAME#v}
             if [ -n "$(npm view "$name" version)" ]; then
               echo "$name is on npm already."
