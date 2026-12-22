@@ -53,6 +53,37 @@ Each takes `--conventions <file>` (default: a `thence.toml` beside the definitio
 (default: the kind the text is) and `--target <output>` (default: `typescript-tanstack`). `build`
 also takes `--deny <warning kind>`. `thence build --help` lists the names.
 
+## Using the package
+
+The package makes no HTTP call. Give it one function, `request`, that sends a call with `fetch` or
+with the API client you already have:
+
+```ts
+import { QueryClient, useMutation, useQuery } from '@tanstack/react-query';
+import { createData, type Request } from './data';
+
+const request: Request = async ({ method, path, body, signal }) => {
+  const response = await fetch(`https://api.example.com${path}`, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? null : JSON.stringify(body),
+    signal: signal ?? null,
+  });
+  if (!response.ok) throw new Error(`${method} ${path}: ${response.status}`);
+  return response.json();
+};
+
+export const { api, mutationCache } = createData({ request });
+export const queryClient = new QueryClient({ mutationCache });
+
+// In a component: the deposit makes the wallet stale, so it is fetched again.
+const wallet = useQuery(api.getWallet({ id }));
+const deposit = useMutation(api.depositToWallet);
+```
+
+A call also carries `operation`, `params` and `query`. [docs/api-client.md](docs/api-client.md)
+describes every field, a complete `fetch` request, and how to forward to an existing client.
+
 ## thence.toml
 
 Every key is optional.

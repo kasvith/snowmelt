@@ -15,6 +15,7 @@ The generated package applies that plan, so the application holds no invalidatio
 - `e2e/`: end-to-end tests. They build packages with the release binary and type-check and run them.
 - `tests/`: Rust tests, `fixtures/`, `snapshots/`, and `install.test.sh` for the install script.
 - `npm/`: the npm launcher package, and `pack.mjs`, which makes the npm packages of a release.
+- `docs/`: guides for users. `e2e/request.ts` holds the code of `docs/api-client.md`. Change them together.
 - `install.sh`: installs a released binary on Linux, macOS and Windows (Git Bash).
 - `.github/workflows/`: `ci.yml` checks every pull request, `release.yml` publishes a tag.
 

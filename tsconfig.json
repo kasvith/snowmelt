@@ -17,5 +17,5 @@
     "noEmit": true
   },
   "include": ["runtime/**/*.ts", "e2e/**/*.ts"],
-  "exclude": ["e2e/screen.ts", "e2e/hooks.ts"]
+  "exclude": ["e2e/screen.ts", "e2e/hooks.ts", "e2e/request.ts"]
 }

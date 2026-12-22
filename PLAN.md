@@ -18,6 +18,8 @@ clients.
   result is `plan.json`, plan version 3.
 - **`thence.toml`:** `package`, `strip`, `ids`, `keys` and `tenant`, and the tables `[invalidates]`
   and `[resets]` for account-wide mutations the description cannot express.
+- **API client:** the package sends every call through one `request` function, written around
+  `fetch` or an existing client ([docs/api-client.md](docs/api-client.md)).
 - **Run time:** after a successful mutation, matching queries are invalidated or reset. A fetch in
   flight is aborted and sent again, so an answer from before the change is not kept. A first load
   whose ids are only in its answer is treated as a match.
@@ -41,6 +43,8 @@ Measured on one production API description with 634 operations:
      does not list non-JSON responses.
    - Every POST gets `.query()`. Searches need to be told from commands.
    - Streams, exports and downloads are emitted as ordinary queries and mutations.
+   - Header and cookie parameters are dropped without a line in the report.
+   - A call does not carry the media type of its body, so `request` cannot tell JSON from a form.
    - Some object names are wrong: bad singulars (`series`), path words read as objects (`sync`,
      `default`, `upcoming`), and two objects that share one name.
    - A mutation whose path ends in such a word can refresh nothing.

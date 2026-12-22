@@ -166,6 +166,7 @@ describe('the deposit check', () => {
         operation: 'depositToWallet',
         method: 'POST',
         path: '/api/wallets/w1/deposit',
+        params: { id: 'w1' },
         body: { amount: 10 },
       },
     ]);
@@ -278,6 +279,7 @@ describe('the flat input', () => {
         operation: 'updateWalletTransaction',
         method: 'PUT',
         path: '/api/wallets/w1/transactions/t1',
+        params: { walletId: 'w1', transactionId: 't1' },
         query: { force: true },
         body: { amount: 5 },
       },
@@ -324,7 +326,12 @@ describe('the flat input', () => {
     ).toStrictEqual(['getWallet', { id: 'w1' }]);
     await run.mutate('deleteWallet', { id: 'w1', force: undefined, body: undefined });
     expect(run.calls).toStrictEqual([
-      { operation: 'deleteWallet', method: 'DELETE', path: '/api/wallets/w1' },
+      {
+        operation: 'deleteWallet',
+        method: 'DELETE',
+        path: '/api/wallets/w1',
+        params: { id: 'w1' },
+      },
     ]);
   });
 });

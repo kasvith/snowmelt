@@ -6,11 +6,13 @@ import {
 } from '@tanstack/query-core';
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-/** One call to the server. `path` is filled in and encoded. */
+/** One call to the server. `path` is filled in and encoded; `params` holds the same ids as given,
+ * for a client that fills in the path itself. */
 export interface Call {
   operation: string;
   method: Method;
   path: string;
+  params?: Record<string, unknown>;
   query?: Record<string, unknown>;
   body?: unknown;
   signal?: AbortSignal;
@@ -88,6 +90,7 @@ export function createData<Api, ObjectName extends string>({
     const pieces = path.split(PARAMETER);
     // Only the request knows which field of the input goes in the path, the query or the body.
     const call = (input: Record<string, unknown>): Call => {
+      const params = Object.entries(input).filter(([key]) => names.has(key));
       const query = Object.entries(input).filter(([key]) => !names.has(key) && key !== 'body');
       return {
         operation,
@@ -95,6 +98,7 @@ export function createData<Api, ObjectName extends string>({
         path: pieces
           .map((piece, at) => (at % 2 ? encodeURIComponent(String(input[piece])) : piece))
           .join(''),
+        ...(params.length > 0 ? { params: Object.fromEntries(params) } : {}),
         ...(query.length > 0 ? { query: Object.fromEntries(query) } : {}),
         ...('body' in input ? { body: input.body } : {}),
       };

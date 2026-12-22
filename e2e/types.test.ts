@@ -50,9 +50,10 @@ describe('the type checker', () => {
     expect(typeCheck(name).seconds).toBeGreaterThan(0);
   });
 
-  it('accepts the brokerage package and a screen that uses it, and refuses what the screen must not do', () => {
+  it('accepts the brokerage package, a screen that uses it and the requests of the guide, and refuses what the screen must not do', () => {
     copyFileSync(join(tool, 'e2e/screen.ts'), join(e2e, 'screen.ts'));
-    const { output, seconds } = typeCheck('brokerage', ['screen.ts']);
+    copyFileSync(join(tool, 'e2e/request.ts'), join(e2e, 'request.ts'));
+    const { output, seconds } = typeCheck('brokerage', ['screen.ts', 'request.ts']);
     const types = count(output, 'Types');
     const instantiations = count(output, 'Instantiations');
     console.info(

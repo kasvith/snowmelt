@@ -3,9 +3,9 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { type MutationCache, MutationObserver, QueryClient } from '@tanstack/query-core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Call, Operations, Plan, Post, Query } from '../runtime/typescript-tanstack/runtime';
-import { binary, folder, names, packages, thence, type Name } from './packages';
+import { binary, folder, names, packages, thence, tool, type Name } from './packages';
 
 type Loose = Record<string, ((input?: object) => Query<unknown>) & Partial<Post<object, unknown>>>;
 interface Package {
@@ -214,6 +214,82 @@ it('fills in every path parameter of every petstore GET', async () => {
   expect(paths).toContain('/pet/x');
 });
 
+describe('the requests of the guide, under the brokerage package', () => {
+  type Request = (call: Call) => Promise<unknown>;
+  // A path the type checker does not follow: the file imports a package that is built by the tests.
+  const guide = (): Promise<{
+    fetchRequest(baseUrl: string, token: () => string | null): Request;
+    clientRequest(client: Record<string, (...given: unknown[]) => Promise<unknown>>): Request;
+  }> => import(join(tool, 'e2e/request.ts'));
+  const run = async (request: Request) => {
+    const { createData } = await load('brokerage');
+    const { api } = createData({ request });
+    const wallet = await api.getWallet!({ id: 'w 1', from: ['a', 'b'] }).queryFn({});
+    const deposit = await api.depositToWallet!.mutationFn!({ id: 'w1', body: { amount: 10 } });
+    return [wallet, deposit];
+  };
+
+  it('fetch: the URL, the JSON body, the token, and an error when the answer is not 2xx', async () => {
+    const sent: [string, RequestInit][] = [];
+    let status = 200;
+    vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+      sent.push([String(url), init]);
+      return new Response(JSON.stringify({ id: 'w1' }), { status });
+    });
+    try {
+      const { fetchRequest } = await guide();
+      const request = fetchRequest('https://example.test', () => 'secret');
+      expect(await run(request)).toStrictEqual([{ id: 'w1' }, { id: 'w1' }]);
+      expect(sent).toStrictEqual([
+        [
+          'https://example.test/api/wallets/w%201?from=a&from=b',
+          { method: 'GET', headers: { authorization: 'Bearer secret' }, body: null, signal: null },
+        ],
+        [
+          'https://example.test/api/wallets/w1/deposit',
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', authorization: 'Bearer secret' },
+            body: '{"amount":10}',
+            signal: null,
+          },
+        ],
+      ]);
+      status = 500;
+      await expect(run(request)).rejects.toThrow('GET /api/wallets/w%201: 500');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('an existing client: the config for a GET, the body then the config for the rest', async () => {
+    const sent: unknown[][] = [];
+    const method =
+      (name: string) =>
+      async (...given: unknown[]) => {
+        sent.push([name, ...given]);
+        return name;
+      };
+    const { clientRequest } = await guide();
+    const request = clientRequest({
+      getWallet: method('getWallet'),
+      depositToWallet: method('depositToWallet'),
+    });
+    expect(await run(request)).toStrictEqual(['getWallet', 'depositToWallet']);
+    expect(sent).toStrictEqual([
+      ['getWallet', { params: { id: 'w 1' }, queries: { from: ['a', 'b'] }, signal: undefined }],
+      [
+        'depositToWallet',
+        { amount: 10 },
+        { params: { id: 'w1' }, queries: undefined, signal: undefined },
+      ],
+    ]);
+    await expect(clientRequest({})({ operation: 'x', method: 'GET', path: '/x' })).rejects.toThrow(
+      'the client has no x',
+    );
+  });
+});
+
 describe('the deposit check, through the package built from the brokerage description', () => {
   it('refreshes the deposited wallet, its portfolio, every merge and collections of wallets, and nothing else', async () => {
     const calls: Call[] = [];
@@ -247,6 +323,7 @@ describe('the deposit check, through the package built from the brokerage descri
         operation: 'depositToWallet',
         method: 'POST',
         path: '/api/wallets/w1/deposit',
+        params: { id: 'w1' },
         body: { amount: 10 },
       },
     ]);
