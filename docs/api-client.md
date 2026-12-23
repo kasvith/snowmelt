@@ -6,7 +6,7 @@ sign-in, the errors. Write it once, around `fetch` or around a client you alread
 
 ```ts
 import { QueryClient } from '@tanstack/query-core'; // or from the React, Vue, Solid… package
-import { createData } from './data'; // the folder `snowmelt build --out` wrote
+import { createData } from './data/src'; // `src` in the folder of `snowmelt build --out`
 
 export const { api, mutationCache, invalidate } = createData({ request });
 export const queryClient = new QueryClient({ mutationCache });
@@ -57,7 +57,7 @@ in the path itself.
 ## With `fetch`
 
 ```ts
-import type { Request } from './data';
+import type { Request } from './data/src';
 
 export const fetchRequest =
   (baseUrl: string, token: () => string | null): Request =>
@@ -92,7 +92,7 @@ Keep a client that already signs in, retries, validates answers and maps errors.
 method per operation, named as in the description, `request` only forwards:
 
 ```ts
-import type { Request } from './data';
+import type { Request } from './data/src';
 
 interface Config {
   params: Record<string, unknown> | undefined;

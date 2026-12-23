@@ -11,9 +11,28 @@ use snowmelt::{
   compile, emit, explain, summary, Compiled, Conventions, Output, INPUTS, KINDS, OUTPUTS,
 };
 
+/// The keys of `Conventions`, for a reader who has only the binary.
+const SETTINGS: &str = "\
+Settings: a `snowmelt.toml` beside the definition, or `--conventions <file>`. Every key is optional.
+  package        Name of the generated package
+  strip          Prefix removed from every path before objects are found: \"/api\"
+  ids            How an id name ends, one then many: [\"Id\", \"Ids\"]
+  keys           Names that are ids as they are: [\"isbn\"]
+  tenant         Objects on every record, so a field that names one is no link: [\"user\"]
+  queries        POSTs that only read, planned and written as queries
+  settled        Mutations that refresh when they fail too
+  [invalidates]  Mutation = objects or queries it makes stale, beside what the plan finds
+  [resets]       Mutation = objects or queries whose cached data it drops
+  [keeps]        Mutation = objects or queries it leaves as they are
+  [only]         Mutation = the only objects or queries it makes stale; [] for none
+  [removes]      Mutation = objects it deletes, by the id in its path; [] for none
+  [writes]       Mutation = [], which keeps its answer out of cached queries
+
+Guide: https://github.com/kasvith/snowmelt/blob/main/docs/usage.md";
+
 /// Compiles an API description into a data package with a refresh plan.
 #[derive(Parser)]
-#[command(name = "snowmelt", version)]
+#[command(name = "snowmelt", version, after_help = SETTINGS)]
 struct Cli {
   #[command(subcommand)]
   command: Command,
@@ -51,7 +70,8 @@ enum Command {
 
 #[derive(Args)]
 struct With {
-  /// A conventions file. Default: a `snowmelt.toml` beside the definition.
+  /// The settings file; `snowmelt --help` lists its keys. Default: a `snowmelt.toml` beside the
+  /// definition.
   #[arg(long)]
   conventions: Option<PathBuf>,
   /// The kind of description. Default: the kind the text is.
