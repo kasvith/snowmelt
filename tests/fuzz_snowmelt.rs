@@ -321,6 +321,8 @@ fn sorted_and_full(plan: &Value) {
               .map(|(o, list)| (format!("{at}.{o}"), list))
               .collect()
           }
+          // The one fact that is no list: written only when it is true.
+          Value::Bool(true) if field == "settled" => Vec::new(),
           list => vec![(at, list)],
         };
         for (at, list) in arrays {
@@ -378,7 +380,9 @@ fn plan_is_well_formed(doc: &Value, conventions: &Conventions, run: &Run) -> Val
     .map(|op| (op.name.clone(), op))
     .collect();
   let named = |get: bool| -> BTreeSet<&str> {
-    let ops = ops.values().filter(|op| (op.method == "get") == get);
+    // A POST the conventions declare a query is one.
+    let query = |op: &&Op| op.method == "get" || conventions.queries.contains(&op.name);
+    let ops = ops.values().filter(|op| query(op) == get);
     ops.map(|op| op.name.as_str()).collect()
   };
   assert_eq!(
@@ -392,7 +396,10 @@ fn plan_is_well_formed(doc: &Value, conventions: &Conventions, run: &Run) -> Val
     "P3: the mutations are not the other operations"
   );
   let objects = plan["objects"].as_object().unwrap();
-  let known = |object: &str| object.starts_with('/') || objects.contains_key(object);
+  // A query's own name is a place too, where the conventions name the query.
+  let known = |object: &str| {
+    object.starts_with('/') || objects.contains_key(object) || plan["queries"].get(object).is_some()
+  };
   for (name, object) in objects {
     assert!(
       !name.starts_with('/'),
@@ -436,7 +443,8 @@ fn plan_is_well_formed(doc: &Value, conventions: &Conventions, run: &Run) -> Val
         assert!(
           section == "queries"
             || entry["ids"].get(object).is_none()
-            || conventions.invalidates.contains_key(name),
+            || conventions.invalidates.contains_key(name)
+            || conventions.only.contains_key(name),
           "P3: {name} has ids of and invalidates {object}"
         );
       }
@@ -444,6 +452,12 @@ fn plan_is_well_formed(doc: &Value, conventions: &Conventions, run: &Run) -> Val
         assert!(
           objects.contains_key(object),
           "P3: {name}.resets has {object:?}, no object"
+        );
+      }
+      for query in strings(&entry["keeps"]) {
+        assert!(
+          plan["queries"].get(query).is_some(),
+          "P3: {name}.keeps has {query:?}, no query"
         );
       }
       // What a mutation's answer shows at once: every place is where its root says, a removed
@@ -514,8 +528,12 @@ fn join_is_explained(plan: &Value, explained: &[(String, Result<String, String>)
     let ids = keys(&entry["ids"]);
     let invalidates: BTreeSet<&str> = strings(&entry["invalidates"]).into_iter().collect();
     let resets: BTreeSet<&str> = strings(&entry["resets"]).into_iter().collect();
+    let keeps = strings(&entry["keeps"]);
     let mut expected = BTreeMap::new();
     for (query, facts) in queries {
+      if keeps.contains(&query.as_str()) {
+        continue;
+      }
       let query_ids = keys(&facts["ids"]);
       let collections = strings(&facts["collections"]);
       let whole = collections
@@ -920,6 +938,123 @@ proptest! {
     }
     for query in before.plan.queries.keys() {
       prop_assert!(refused(query, objects[0]), "P9: {} is a query", query);
+    }
+  }
+}
+
+proptest! {
+  #![proptest_config(cases(200))]
+
+  /// P10: each of the other settings does to one mutation what it says and nothing else, and is
+  /// refused where it would do nothing.
+  #[test]
+  fn settings_do_what_they_say(
+    (doc, table) in shaped(Mode::Shaped),
+    pick in any::<Index>(),
+    listed in vec(any::<Index>(), 0..3),
+    by_object in any::<bool>(),
+  ) {
+    let text = doc.to_string();
+    let base = conventions(&table);
+    let before = compile(&text, &base).unwrap();
+    let mutations: Vec<&String> = before.plan.mutations.keys().collect();
+    if mutations.is_empty() {
+      return Ok(());
+    }
+    let mutation = mutations[pick.index(mutations.len())];
+    let rows = |compiled: &Compiled| -> BTreeMap<String, &'static str> {
+      let plan = serde_json::to_value(&compiled.plan).unwrap();
+      let text = explain(compiled, mutation).unwrap();
+      let rows = explained_rows(&text, &plan);
+      rows.into_iter().map(|(query, kind)| (query.to_string(), kind)).collect()
+    };
+    let with = |change: &dyn Fn(&mut Conventions)| {
+      let mut conventions = base.clone();
+      change(&mut conventions);
+      (compile(&text, &conventions), conventions)
+    };
+    let was = rows(&before);
+    let found = &before.plan.mutations[mutation];
+
+    let (after, conventions) = with(&|c| c.settled.push(mutation.clone()));
+    let after = after.unwrap();
+    prop_assert!(after.plan.mutations[mutation].settled, "P10: {} is not settled", mutation);
+    prop_assert_eq!(&rows(&after), &was, "P10: settled changed what {} refreshes", mutation);
+    properties_hold(&text, &conventions);
+
+    // An object's name stands for its queries, as in the compiler; any other name is a query's.
+    let objects = &before.plan.objects;
+    let pool: Vec<&String> = if by_object {
+      objects.keys().collect()
+    } else {
+      before.plan.queries.keys().collect()
+    };
+    let names: Vec<String> = listed
+      .iter()
+      .filter(|_| !pool.is_empty())
+      .map(|at| pool[at.index(pool.len())].clone())
+      .collect();
+    let named = |name: &String, query: &String| {
+      if objects.contains_key(name) {
+        shows(&before.plan.queries[query], name)
+      } else {
+        name == query
+      }
+    };
+
+    let (after, conventions) = with(&|c| drop(c.only.insert(mutation.clone(), names.clone())));
+    if base.invalidates.contains_key(mutation) || base.resets.contains_key(mutation) {
+      prop_assert!(after.is_err(), "P10: {} is in `[only]` and another table", mutation);
+    } else {
+      let expected: BTreeMap<String, &str> = before
+        .plan
+        .queries
+        .keys()
+        .filter(|query| names.iter().any(|name| named(name, query)))
+        .map(|query| (query.clone(), "all"))
+        .collect();
+      prop_assert_eq!(rows(&after.unwrap()), expected, "P10: `[only]` of {}", mutation);
+      properties_hold(&text, &conventions);
+    }
+
+    // Each name must keep a query that the mutation makes stale and no earlier name kept.
+    let mut kept = BTreeSet::new();
+    let mut every_name_keeps = !names.is_empty();
+    for name in &names {
+      let more: Vec<&String> = was.keys().filter(|query| named(name, query)).collect();
+      every_name_keeps &= more.iter().any(|query| !kept.contains(*query));
+      kept.extend(more);
+    }
+    let (after, conventions) = with(&|c| drop(c.keeps.insert(mutation.clone(), names.clone())));
+    if every_name_keeps {
+      let mut expected = was.clone();
+      expected.retain(|query, _| !kept.contains(query));
+      prop_assert_eq!(rows(&after.unwrap()), expected, "P10: `[keeps]` of {}", mutation);
+      properties_hold(&text, &conventions);
+    } else {
+      prop_assert!(after.is_err(), "P10: a `[keeps]` line of {} that keeps nothing", mutation);
+    }
+
+    // An empty list turns off what the plan found, and is refused where it found nothing.
+    let (after, _) = with(&|c| drop(c.removes.insert(mutation.clone(), Vec::new())));
+    prop_assert_eq!(after.is_ok(), !found.removes.is_empty(), "P10: `[removes]` of {}", mutation);
+    if let Ok(after) = after {
+      prop_assert!(after.plan.mutations[mutation].removes.is_empty());
+      prop_assert_eq!(&rows(&after), &was);
+    }
+    let (after, _) = with(&|c| drop(c.writes.insert(mutation.clone(), Vec::new())));
+    prop_assert_eq!(after.is_ok(), !found.writes.is_empty(), "P10: `[writes]` of {}", mutation);
+    if let Ok(after) = after {
+      prop_assert!(after.plan.mutations[mutation].writes.is_empty());
+      prop_assert_eq!(&rows(&after), &was);
+    }
+
+    // Only a POST can be declared a query; one that is refreshes nothing.
+    let (after, conventions) = with(&|c| c.queries.push(mutation.clone()));
+    if let Ok(after) = after {
+      prop_assert!(after.plan.queries.contains_key(mutation), "P10: {} is no query", mutation);
+      prop_assert!(!after.plan.mutations.contains_key(mutation));
+      properties_hold(&text, &conventions);
     }
   }
 }
