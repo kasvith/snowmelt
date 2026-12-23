@@ -28,6 +28,10 @@ pub struct Conventions {
   pub keeps: BTreeMap<String, Vec<String>>,
   /// Mutation → the only objects and queries it makes stale, in place of what the plan finds.
   pub only: BTreeMap<String, Vec<String>>,
+  /// Mutation → the objects it deletes, by the id in its path; an empty list for none.
+  pub removes: BTreeMap<String, Vec<String>>,
+  /// Mutation → an empty list: its answer is written into no query.
+  pub writes: BTreeMap<String, Vec<String>>,
 }
 
 impl Default for Conventions {
@@ -44,6 +48,8 @@ impl Default for Conventions {
       resets: BTreeMap::new(),
       keeps: BTreeMap::new(),
       only: BTreeMap::new(),
+      removes: BTreeMap::new(),
+      writes: BTreeMap::new(),
     }
   }
 }

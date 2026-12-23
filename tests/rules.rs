@@ -1733,6 +1733,10 @@ fn an_only_list_that_names_nothing_known_or_shares_its_mutation_is_refused() {
 
 /// Books with a detail record that adds to `Book`, a mixed feed and a group that books join.
 fn shelf(conventions: &str) -> Value {
+  serde_json::to_value(&try_shelf(conventions).unwrap().plan).unwrap()
+}
+
+fn try_shelf(conventions: &str) -> Result<Compiled, String> {
   let schemas = json!({
     "Book": object(&["id", "title"]),
     "Group": object(&["id", "name"]),
@@ -1763,7 +1767,8 @@ fn shelf(conventions: &str) -> Value {
     "/tags/{.}": { "delete": done("deleteTag") },
     "/authors/{id}": { "get": op("getAuthor", r("Author")) },
   });
-  plan_with(conventions, paths, schemas)
+  let text = doc(paths, json!({ "schemas": schemas }));
+  compile(&text, &Conventions::from_toml(conventions)?)
 }
 
 #[test]
@@ -1854,6 +1859,79 @@ fn a_settled_mutation_is_marked_and_listed_and_a_wrong_name_is_refused() {
     assert_eq!(
       search(&format!("settled = ['{name}']")).unwrap_err(),
       format!("the conventions' `settled` has `{name}`: {why}")
+    );
+  }
+}
+
+#[test]
+fn the_conventions_say_what_a_mutation_removes_or_that_it_writes_nothing() {
+  // A nested delete the plan leaves alone, declared: the id in the path, not another.
+  let plan = shelf("[removes]\nleaveGroup = ['book']");
+  assert_eq!(
+    plan["mutations"]["leaveGroup"]["removes"],
+    json!({ "book": ["input.bookId"] })
+  );
+  // What the plan found, turned off. Nothing removes a book now, so no query lists its copies.
+  let plan = shelf("[removes]\ndeleteBook = []\n[writes]\nrenameBook = []");
+  assert_eq!(plan["mutations"]["deleteBook"]["removes"], Value::Null);
+  assert_eq!(plan["queries"]["getBookDetail"]["copies"], Value::Null);
+  assert_eq!(plan["mutations"]["renameBook"]["writes"], Value::Null);
+  // Another mutation still writes a book.
+  assert_eq!(
+    plan["mutations"]["createBook"]["writes"],
+    json!({ "Book": ["response.id"] })
+  );
+
+  let compiled =
+    try_shelf("[removes]\nleaveGroup = ['book']\ndeleteBook = []\n[writes]\nrenameBook = []");
+  let files = emit(&compiled.unwrap(), "api.json");
+  let report = &files
+    .iter()
+    .find(|(path, _)| path == "REPORT.md")
+    .unwrap()
+    .1;
+  let lines = "\n- `deleteBook` removes nothing\n- `leaveGroup` removes `book`\n- `renameBook` writes nothing\n";
+  assert!(report.contains(lines), "{report}");
+}
+
+#[test]
+fn a_removal_or_a_write_the_conventions_cannot_mean_is_refused() {
+  for (conventions, why) in [
+    (
+      "[removes]\ndeleteBok = []",
+      "no operation is named `deleteBok`; the closest are deleteBook, deleteTag, createBook",
+    ),
+    (
+      "[removes]\ngetBook = ['book']",
+      "it is not a mutation of the plan",
+    ),
+    (
+      "[removes]\ndeleteBook = ['shelf']",
+      "no object is named `shelf`",
+    ),
+    // A body or an answer may name a book that stays.
+    (
+      "[removes]\ncreateBook = ['book']",
+      "its path has no id of `book`",
+    ),
+    (
+      "[removes]\nrenameBook = []",
+      "the plan found that it removes nothing",
+    ),
+    (
+      "[writes]\ndeleteBook = []",
+      "the plan found that it writes nothing",
+    ),
+    (
+      "[writes]\nrenameBook = ['Book']",
+      "only an empty list is known, which keeps its answer out of every query",
+    ),
+  ] {
+    let (table, line) = conventions.split_once('\n').unwrap();
+    let name = line.split(' ').next().unwrap();
+    assert_eq!(
+      try_shelf(conventions).unwrap_err(),
+      format!("the conventions' `{table}` has `{name}`: {why}")
     );
   }
 }
