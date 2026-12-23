@@ -16,6 +16,8 @@ The generated package applies that plan, so the application holds no invalidatio
 - `tests/`: Rust tests, `fixtures/`, `snapshots/`, and `install.test.sh` for the install script.
 - `npm/`: the npm launcher package, and `pack.mjs`, which makes the npm packages of a release.
 - `docs/`: guides for users. `e2e/request.ts` holds the code of `docs/api-client.md`. Change them together.
+- `skills/snowmelt/`: the skill for coding agents that use snowmelt in an application. A setting is named
+  in `--help`, `README.md`, `docs/usage.md` and here; `tests/cli.rs` checks it.
 - `install.sh`: installs a released binary on Linux, macOS and Windows (Git Bash).
 - `.github/workflows/`: `ci.yml` checks every pull request, `release.yml` publishes a tag.
 

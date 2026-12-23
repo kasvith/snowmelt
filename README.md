@@ -9,6 +9,14 @@ Reads an API description (OpenAPI 3), works out at build time which cached queri
 makes stale, and writes a typed TanStack Query package with a tiny run time. A screen calls the
 mutation; the queries it made stale are fetched again, with no list of keys kept by hand.
 
+- [Usage](#usage): commands, flags, exit codes and warnings
+- [Settings](#snowmelttoml): every key of `snowmelt.toml`
+- [Using the package](#using-the-package): queries, mutations, `invalidate`
+- [Usage guide](https://github.com/kasvith/snowmelt/blob/main/docs/usage.md): each option in depth, with examples, and which one fixes what.
+  **Coding agents: read it before you edit `snowmelt.toml` or write invalidation code.**
+- [Agent skill](#agent-skill): the same for a coding agent, installed in your project
+- [Connecting an API client](https://github.com/kasvith/snowmelt/blob/main/docs/api-client.md): the `request` function
+
 ## Install
 
 Run it without installing it; the three lines do the same:
@@ -54,9 +62,33 @@ Try it on the example in this repository, a small brokerage API:
 snowmelt explain tests/fixtures/brokerage.json depositToWallet --conventions tests/fixtures/brokerage.toml
 ```
 
-Each takes `--conventions <file>` (default: a `snowmelt.toml` beside the definition), `--format <input>`
-(default: the kind the text is) and `--target <output>` (default: `typescript-tanstack`). `build`
-also takes `--deny <warning kind>`, which makes the build fail when a warning of that kind exists.
+The definition is OpenAPI 3 as JSON.
+
+| Flag | Commands | What it does |
+| --- | --- | --- |
+| `--out <folder>` | `build`, `check` | The output folder. Required. |
+| `--conventions <file>` | all | The settings file. Default: a `snowmelt.toml` beside the definition. |
+| `--format <input>` | all | `openapi` or `model`. Default: the kind the text is. |
+| `--target <output>` | all | `typescript-tanstack` (default) or `model`. |
+| `--deny <warning kind>` | `build` | Fail when a warning of that kind exists. Repeat it for more kinds. |
+
+Exit code 0 is success. 1 means that `check` found a difference or `--deny` found a warning. 2 means
+that nothing was done: a wrong argument, an unreadable file or a refused setting.
+
+After a build, read `REPORT.md` in the output folder: the objects, their relations and every warning
+in full. Then ask `explain` about a mutation, correct the plan in [`snowmelt.toml`](#snowmelttoml),
+and build again. Do not edit the generated files.
+
+### Agent skill
+
+[skills/snowmelt](https://github.com/kasvith/snowmelt/tree/main/skills/snowmelt) teaches a coding agent the commands, the settings and
+the package. Add it to the project that uses snowmelt:
+
+```sh
+npx skills add kasvith/snowmelt
+```
+
+Or copy the folder to where your agent reads skills, such as `.claude/skills/`.
 
 ### Warnings
 
@@ -64,7 +96,7 @@ also takes `--deny <warning kind>`, which makes the build fail when a warning of
 
 | Kind | What it means | What to do |
 | --- | --- | --- |
-| `no-invalidation` | A mutation makes no query stale. | Name what it changes in `[invalidates]`, or list it in `queries` if it only reads. |
+| `no-invalidation` | A mutation makes no query stale. | Name what it changes in `[invalidates]`, or list it in `queries` if it only reads. One that changes no cached data, such as sending a message, keeps this warning. |
 | `no-response` | An operation describes no response: a query is typed `unknown`, and a mutation carries no id in its answer. | Describe the response in the API description. |
 | `unmatched-id` | A field looks like an id and names no object. | Add the name to `keys`, or change `ids` if the API ends id names another way. |
 | `loose-match` | An id name matched an object by its ending, such as `sourceWalletId` as `wallet`. | Check that the match is right. |
@@ -81,7 +113,7 @@ with the API client you already have:
 
 ```ts
 import { QueryClient, useMutation, useQuery } from '@tanstack/react-query';
-import { createData, type Request } from './data';
+import { createData, type Request } from './data/src'; // `src` in the folder of --out
 
 const request: Request = async ({ method, path, body, signal }) => {
   const response = await fetch(`https://api.example.com${path}`, {
@@ -94,15 +126,26 @@ const request: Request = async ({ method, path, body, signal }) => {
   return response.json();
 };
 
-export const { api, mutationCache } = createData({ request });
+export const { api, mutationCache, invalidate } = createData({ request });
 export const queryClient = new QueryClient({ mutationCache });
 
 // In a component: the deposit makes the wallet stale, so it is fetched again.
 const wallet = useQuery(api.getWallet({ id }));
 const deposit = useMutation(api.depositToWallet);
+// In a handler. The input is flat: path and query parameters by name, the body under `body`.
+deposit.mutate({ id, body: { amount: 10 } });
 ```
 
-A call also carries `operation`, `params` and `query`. [docs/api-client.md](docs/api-client.md)
+The run time imports `@tanstack/query-core`: install it at the version of your framework's package.
+
+- **Any option can be added or overridden:** `useQuery({ ...api.getWallet({ id }), staleTime: 60_000 })`.
+- **A `POST` can run as a query:** `useQuery(api.screenStocks.query({ body }))`. Mutations make it stale
+  only when `queries` in `snowmelt.toml` lists it; it is then `api.screenStocks({ body })`.
+- **A change that no mutation made,** such as a socket message:
+  `invalidate(queryClient, { wallet: ['w1'] })` refreshes what shows that wallet, by the same plan.
+- **One call without snowmelt:** `meta: { snowmelt: false }`, see below.
+
+A call also carries `operation`, `params` and `query`. [docs/api-client.md](https://github.com/kasvith/snowmelt/blob/main/docs/api-client.md)
 describes every field, a complete `fetch` request, and how to forward to an existing client.
 
 ### What a mutation's answer shows at once
@@ -130,63 +173,52 @@ useMutation({ ...api.renameWallet, meta: { snowmelt: false }, onMutate: /* its o
 
 ## snowmelt.toml
 
-Every key is optional.
+Settings live in a `snowmelt.toml` beside the definition. Every key is optional. An unknown key,
+operation or object in a table is refused. The tables hold exceptions that the description cannot say, never a full list of
+mutations: see first what `explain` says the plan already finds.
 
-- `package`: the name of the generated package.
-- `strip`: a prefix removed from every path before objects are found.
-- `ids`: how an id name ends, one then many (default: `["Id", "Ids"]`).
-- `keys`: names that are ids as they are, each its own object.
-- `tenant`: objects that are on every record, so a field that names one is no link (default: `["user"]`).
-- `queries`: POSTs that only read, such as a search or a check. Each is planned and written as a
-  query: it refreshes nothing, and mutations make it stale.
-- `settled`: mutations that refresh when they fail too, where the server may have changed something
-  before it refused.
-- `[invalidates]`: mutation → objects it makes stale at every id, beside what the plan finds.
-  A query's name in place of an object makes that one query stale, where nothing in the description
-  links the two.
-- `[resets]`: mutation → objects whose queries are reset.
-- `[keeps]`: mutation → queries it leaves as they are, whatever the plan finds. A query's name keeps
-  that query; an object's name keeps every query of the object. A line that keeps nothing the
-  mutation would make stale is refused.
-- `[only]`: mutation → the only objects and queries it makes stale, each at every id, in place of
-  what the plan finds. An empty list makes it refresh nothing. A query added to the API later is
-  not refreshed either. A mutation here cannot be in another table.
-- `[removes]`: mutation → the objects it deletes, each by the id in the mutation's path, where the
-  plan cannot tell: a `DELETE` on a path with two ids. An empty list turns off a removal the plan
-  found.
-- `[writes]`: mutation → an empty list, which keeps its answer out of every cached query where the
-  plan would write it.
+| Key | Value | Use it when |
+| --- | --- | --- |
+| `package` | text, default `"data"` | The generated package needs a name. |
+| `strip` | text, default none | Every path starts with a prefix, such as `/api`. |
+| `ids` | two endings, default `["Id", "Ids"]` | Ids are named another way: `["_id", "_ids"]`. |
+| `keys` | names, default none | An id has no such ending, such as `isbn`. Each is its own object. |
+| `tenant` | objects, default `["user"]` | An object is on every record, so a field that names it is no link. |
+| `queries` | `POST` operations | A `POST` only reads, such as a search. It is planned and written as a query. |
+| `settled` | mutations | A mutation can change something and still fail. It refreshes then too. |
+| `[invalidates]` | mutation → objects or queries | A mutation refreshes too little. Adds to what the plan finds, at every id. |
+| `[resets]` | mutation → objects or queries | Old data must leave the screen at once. Drops it and shows loading. |
+| `[keeps]` | mutation → objects or queries | A mutation refreshes a query it does not change. |
+| `[only]` | mutation → objects or queries, or `[]` | You know all that a mutation changes. Replaces what the plan finds; `[]` refreshes nothing. |
+| `[removes]` | mutation → objects, or `[]` | The plan missed what a `DELETE` removes, as on a path with two ids. `[]` turns off a removal it got wrong. |
+| `[writes]` | mutation → `[]` | The answer of a mutation must not be written into cached queries. |
 
 ```toml
-queries = ["searchBooks"]
-settled = ["importBooks"]
+strip = "/api"
+queries = ["screenStocks"]
+settled = ["depositToWallet"]
 
 [invalidates]
-syncShelves = ["book", "shelf"]
-renameShelf = ["searchBooks"]
+syncAccounts = ["wallet"]                # an object: every wallet, and what a wallet invalidates
 
 [resets]
-clearLibrary = ["book", "loan"]
+clearAccount = ["wallet"]
 
 [keeps]
-markBookSeen = ["searchBooks"]
+updateWalletTransaction = ["getPortfolioAnalytics"]   # a query: this one alone
 
 [only]
-shareBook = ["listShares"]
+renameMergedPortfolio = ["getMergedPortfolio"]
 
 [removes]
-deleteLoan = ["loan"]   # DELETE /books/{bookId}/loans/{loanId}
-leaveGroup = []
+removeWatchlistItem = ["item"]           # DELETE /watchlists/{watchlistId}/items/{itemId}
 
 [writes]
-previewBook = []
+depositToWallet = []
 ```
 
-Both tables also reach every object that a listed object invalidates. Invalidate when the data is
-out of date: it stays on screen while it is fetched again. Reset when the mutation replaced it: the
-cached data is dropped, so the screen shows loading until the new answer. Either way a fetch in
-flight when the mutation succeeds is aborted; after an invalidation it is sent again, and whoever
-awaits it gets the new answer.
+An operation is named by its `operationId`, an object as `REPORT.md` lists it. The
+[usage guide](https://github.com/kasvith/snowmelt/blob/main/docs/usage.md#settings-snowmelttoml) has the rules of each key and what is refused.
 
 ## Adding an input or an output
 

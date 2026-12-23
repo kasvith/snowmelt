@@ -40,6 +40,42 @@ fn library(command: &str, out: &Path) -> Output {
 }
 
 #[test]
+fn the_help_and_every_guide_name_every_settings_key() {
+  let settings = folder("help").join("snowmelt.toml");
+  fs::write(&settings, "nothing = 1\n").unwrap();
+  let definition = format!("{FIXTURES}/library.json");
+  let settings = settings.to_str().unwrap();
+  let refused = snowmelt(&["explain", &definition, "x", "--conventions", settings]);
+  // The refusal of an unknown key names every known one.
+  let refused = text(&refused.stderr);
+  let (_, known) = refused.split_once("expected one of ").unwrap();
+  let help = text(&snowmelt(&["--help"]).stdout);
+  assert!(help.contains("/docs/usage.md"), "{help}");
+  let guides = ["README.md", "docs/usage.md", "skills/snowmelt/SKILL.md"].map(|path| {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(path);
+    (path, fs::read_to_string(file).unwrap())
+  });
+  for key in known.trim().split(", ").map(|key| key.trim_matches('`')) {
+    let rows = [format!("  {key} "), format!("  [{key}] ")];
+    let listed = help
+      .lines()
+      .any(|line| rows.iter().any(|row| line.starts_with(row)));
+    assert!(listed, "--help does not list {key}:\n{help}");
+    for (path, guide) in &guides {
+      let named = [
+        format!("`{key}`"),
+        format!("`[{key}]`"),
+        format!("`{key} = "),
+      ];
+      assert!(
+        named.iter().any(|name| guide.contains(name)),
+        "{path} does not name {key}"
+      );
+    }
+  }
+}
+
+#[test]
 fn check_passes_right_after_build() {
   let out = folder("fresh").join("data");
   let built = library("build", &out);
