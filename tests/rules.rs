@@ -1016,7 +1016,7 @@ fn the_plan_is_sorted_has_no_empty_lists_and_gives_the_same_bytes_every_time() {
   );
   assert_eq!(once, twice);
   let plan = &once[0].1;
-  assert!(plan.starts_with("{\n  \"version\": 3,\n  \"objects\": {\n    \"portfolio\": {},\n"));
+  assert!(plan.starts_with("{\n  \"version\": 4,\n  \"objects\": {\n    \"portfolio\": {},\n"));
   assert!(!plan.contains("[]"));
 }
 
@@ -1465,7 +1465,12 @@ fn a_post_declared_a_query_is_planned_as_one_and_goes_stale_like_one() {
   assert!(!compiled.plan.mutations.contains_key("searchBooks"));
   assert_eq!(
     serde_json::to_value(&compiled.plan.queries["searchBooks"]).unwrap(),
-    json!({ "collections": ["book"], "ids": { "book": ["response[].id"] } })
+    json!({
+      "collections": ["book"],
+      "ids": { "book": ["response[].id"] },
+      // `createBook` answers with a book: its copy replaces the one a search found.
+      "records": { "Book": ["response[].id"] },
+    })
   );
   // It collects books, so every mutation of a book makes it stale.
   assert_eq!(
@@ -1639,6 +1644,216 @@ fn a_keep_that_names_nothing_the_mutation_makes_stale_is_refused() {
     assert_eq!(
       search(&format!("[keeps]\n{line}")).unwrap_err(),
       format!("the conventions' `[keeps]` has `{name}`: {why}")
+    );
+  }
+}
+
+#[test]
+fn a_mutation_with_an_only_list_makes_those_stale_and_keeps_the_rest() {
+  let only = |list: &str| {
+    search(&format!(
+      "queries = ['searchBooks']\n[only]\nrenameBook = {list}"
+    ))
+    .unwrap()
+  };
+  // Without it: `["by id getBook", "all searchBooks"]`.
+  let compiled = only("['searchBooks']");
+  assert_eq!(rows(&compiled, "renameBook"), ["all searchBooks"]);
+  assert_eq!(
+    serde_json::to_value(&compiled.plan.mutations["renameBook"].keeps).unwrap(),
+    json!(["getBook"])
+  );
+  // A query or an object the plan did not link to the mutation is reached too.
+  assert_eq!(
+    rows(&only("['getMember']"), "renameBook"),
+    ["all getMember"]
+  );
+  assert_eq!(rows(&only("['member']"), "renameBook"), ["all getMember"]);
+  // An object it has ids of goes stale whole, not by id.
+  assert_eq!(
+    rows(&only("['book']"), "renameBook"),
+    ["all getBook", "all searchBooks"]
+  );
+  assert_eq!(rows(&only("[]"), "renameBook"), [""; 0]);
+
+  let report = |compiled: &Compiled| {
+    let files = emit(compiled, "api.json");
+    files
+      .into_iter()
+      .find(|(path, _)| path == "REPORT.md")
+      .unwrap()
+      .1
+  };
+  let text = report(&only("['searchBooks', 'member']"));
+  assert!(
+    text.contains("\n- `renameBook` refreshes only `searchBooks`, `member`\n"),
+    "{text}"
+  );
+  let text = report(&only("[]"));
+  assert!(
+    text.contains("\n- `renameBook` refreshes only nothing\n"),
+    "{text}"
+  );
+}
+
+#[test]
+fn an_only_list_that_names_nothing_known_or_shares_its_mutation_is_refused() {
+  for (conventions, why) in [
+    (
+      "[only]\nrenameBok = []",
+      "no operation is named `renameBok`; the closest are renameBook, createBook, getBook",
+    ),
+    ("[only]\ngetBook = []", "it is not a mutation of the plan"),
+    (
+      "[only]\nrenameBook = ['shelf']",
+      "no object or query is named `shelf`",
+    ),
+    (
+      "[only]\nrenameBook = []\n[keeps]\nrenameBook = ['book']",
+      "`[keeps]` has it too",
+    ),
+    (
+      "[only]\nrenameBook = []\n[invalidates]\nrenameBook = ['member']",
+      "`[invalidates]` has it too",
+    ),
+  ] {
+    let name = conventions
+      .lines()
+      .nth(1)
+      .unwrap()
+      .split(' ')
+      .next()
+      .unwrap();
+    assert_eq!(
+      search(conventions).unwrap_err(),
+      format!("the conventions' `[only]` has `{name}`: {why}")
+    );
+  }
+}
+
+/// Books with a detail record that adds to `Book`, a mixed feed and a group that books join.
+fn shelf(conventions: &str) -> Value {
+  let schemas = json!({
+    "Book": object(&["id", "title"]),
+    "Group": object(&["id", "name"]),
+    "Tag": object(&["id", "label"]),
+    "Shelf": { "oneOf": [object(&["id", "wall"]), object(&["id", "room"])] },
+    "Author": object(&["id", "name"]),
+    "BookDetail": { "allOf": [r("Book"), object(&["summary"])] },
+    "Entry": { "oneOf": [r("Book"), r("Group")] },
+  });
+  let paths = json!({
+    "/books": { "get": op("listBooks", list(r("Book"))), "post": op("createBook", r("Book")) },
+    "/books/{id}": {
+      "get": op("getBook", r("Book")),
+      "patch": op("renameBook", r("Book")),
+      "delete": op("deleteBook", r("Book")),
+    },
+    "/books/{id}/detail": {
+      "get": op("getBookDetail", r("BookDetail")),
+      "patch": op("describeBook", r("BookDetail")),
+    },
+    "/feed": { "get": op("feed", list(r("Entry"))), "post": op("post", r("Entry")) },
+    "/groups/{id}": { "get": op("getGroup", r("Group")), "patch": op("renameGroup", r("Group")) },
+    "/groups/{id}/books/{bookId}": { "delete": done("leaveGroup") },
+    "/books/{id}/archive": { "delete": op("archiveBook", r("Book")) },
+    "/shelves/{bookId}": { "delete": done("unshelve") },
+    "/shelves/{id}": { "get": op("getShelf", r("Shelf")), "patch": op("moveShelf", r("Shelf")) },
+    "/tags": { "post": op("createTag", r("Tag")) },
+    "/tags/{.}": { "delete": done("deleteTag") },
+    "/authors/{id}": { "get": op("getAuthor", r("Author")) },
+  });
+  plan_with(conventions, paths, schemas)
+}
+
+#[test]
+fn a_mutation_writes_the_record_it_answers_with_where_a_query_holds_that_record() {
+  let plan = shelf("");
+  let (queries, mutations) = (&plan["queries"], &plan["mutations"]);
+  let book = json!({ "Book": ["response.id"] });
+  assert_eq!(mutations["renameBook"]["writes"], book);
+  assert_eq!(mutations["createBook"]["writes"], book);
+  assert_eq!(queries["getBook"]["records"], book);
+  assert_eq!(
+    queries["listBooks"]["records"],
+    json!({ "Book": ["response[].id"] })
+  );
+  // An intersection adds fields to the record, and a union shares its place with another: a
+  // plain book must not replace either, and neither is a copy to write.
+  for query in ["getBookDetail", "feed"] {
+    assert_eq!(queries[query]["records"], Value::Null, "{query}");
+  }
+  for mutation in ["describeBook", "post"] {
+    assert_eq!(mutations[mutation]["writes"], Value::Null, "{mutation}");
+  }
+  // A record that is a union itself: two shelves with one id may be of two kinds.
+  assert_eq!(mutations["moveShelf"]["writes"], Value::Null);
+  // What it deleted is not written back.
+  assert_eq!(mutations["deleteBook"]["writes"], Value::Null);
+  // No query holds a tag, and nothing answers with an author: neither fact is in the plan.
+  assert_eq!(mutations["createTag"]["writes"], Value::Null);
+  assert_eq!(queries["getAuthor"]["records"], Value::Null);
+  // No query holds a `Group` but `getGroup`, and that is enough.
+  assert_eq!(
+    mutations["renameGroup"]["writes"],
+    json!({ "Group": ["response.id"] })
+  );
+}
+
+#[test]
+fn a_delete_removes_the_object_its_path_ends_in_the_id_of() {
+  let plan = shelf("");
+  let (queries, mutations) = (&plan["queries"], &plan["mutations"]);
+  assert_eq!(
+    mutations["deleteBook"]["removes"],
+    json!({ "book": ["input.id"] })
+  );
+  // A book may only leave the group: a path with two ids does not say which.
+  assert_eq!(mutations["leaveGroup"]["removes"], Value::Null);
+  // A parameter whose name has no place is no id of the plan, so nothing can be removed by it.
+  assert_eq!(mutations["deleteTag"]["removes"], Value::Null);
+  // The id is a book's, the segment is not.
+  assert_eq!(mutations["unshelve"]["removes"], Value::Null);
+  // The path does not end in an id, and nothing else says the book is gone.
+  assert_eq!(mutations["archiveBook"]["removes"], Value::Null);
+  assert_eq!(mutations["renameBook"]["removes"], Value::Null);
+  // Every copy of a book leaves, whatever its record.
+  assert_eq!(
+    queries["getBookDetail"]["copies"],
+    json!({ "book": ["response.id"] })
+  );
+  assert_eq!(
+    queries["feed"]["copies"],
+    json!({ "book": ["response[].id"] })
+  );
+  // Nothing removes a group.
+  assert_eq!(queries["getGroup"]["copies"], Value::Null);
+}
+
+#[test]
+fn a_settled_mutation_is_marked_and_listed_and_a_wrong_name_is_refused() {
+  let plan = shelf("settled = ['renameBook']");
+  assert_eq!(plan["mutations"]["renameBook"]["settled"], json!(true));
+  assert_eq!(plan["mutations"]["createBook"]["settled"], Value::Null);
+  let report = emit(&search("settled = ['renameBook']").unwrap(), "api.json")
+    .into_iter()
+    .find(|(path, _)| path == "REPORT.md")
+    .unwrap()
+    .1;
+  assert!(
+    report.contains("\n- `renameBook` refreshes when it fails too\n"),
+    "{report}"
+  );
+  for (name, why) in [
+    (
+      "renameBok",
+      "no operation is named `renameBok`; the closest are renameBook, createBook, getBook",
+    ),
+    ("getBook", "it is not a mutation of the plan"),
+  ] {
+    assert_eq!(
+      search(&format!("settled = ['{name}']")).unwrap_err(),
+      format!("the conventions' `settled` has `{name}`: {why}")
     );
   }
 }

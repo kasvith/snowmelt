@@ -6,7 +6,7 @@ expression: text
 import type { Plan } from './runtime';
 
 export const plan: Plan = {
-  version: 3,
+  version: 4,
   objects: {
     author: {
       invalidates: ['book', 'isbn', 'location', 'rack', 'readingList'],
@@ -52,13 +52,22 @@ export const plan: Plan = {
       },
     },
     get_book: {
+      copies: {
+        book: ['response.id'],
+      },
       ids: {
         '/books/{}': ['input.id'],
         author: ['response.author_ids'],
         book: ['input.id', 'response.id'],
       },
+      records: {
+        Book: ['response.id'],
+      },
     },
     get_book_detail: {
+      copies: {
+        book: ['response.id'],
+      },
       ids: {
         '/books/{}': ['input.id'],
         author: ['response.author_ids'],
@@ -81,15 +90,24 @@ export const plan: Plan = {
       ids: {
         hold: ['input.hold_id', 'response.id'],
       },
+      records: {
+        Hold: ['response.id'],
+      },
     },
     get_loan: {
       ids: {
         loan: ['input.loan_id', 'response.id'],
       },
+      records: {
+        Loan: ['response.id'],
+      },
     },
     get_location: {
       ids: {
         location: ['input.location_id', 'response.id'],
+      },
+      records: {
+        Location: ['response.id'],
       },
     },
     get_rack: {
@@ -113,11 +131,17 @@ export const plan: Plan = {
         book: ['input.id'],
         loan: ['response[].id'],
       },
+      records: {
+        Loan: ['response[].id'],
+      },
     },
     list_locations: {
       collections: ['/locations', 'location'],
       ids: {
         location: ['response[].id'],
+      },
+      records: {
+        Location: ['response[].id'],
       },
     },
     list_member_loans: {
@@ -125,6 +149,9 @@ export const plan: Plan = {
       ids: {
         loan: ['response[].id'],
         member: ['input.member_id'],
+      },
+      records: {
+        Loan: ['response[].id'],
       },
     },
   },
@@ -144,12 +171,18 @@ export const plan: Plan = {
         location: ['response.home_location_id'],
       },
       invalidates: ['isbn', 'rack', 'readingList'],
+      writes: {
+        Loan: ['response.id'],
+      },
     },
     create_location: {
       ids: {
         location: ['response.id'],
       },
       invalidates: ['/locations'],
+      writes: {
+        Location: ['response.id'],
+      },
     },
     delete_book: {
       ids: {
@@ -157,6 +190,9 @@ export const plan: Plan = {
         book: ['input.id'],
       },
       invalidates: ['isbn', 'location', 'rack', 'readingList'],
+      removes: {
+        book: ['input.id'],
+      },
     },
     place_hold: {
       ids: {
@@ -165,6 +201,9 @@ export const plan: Plan = {
         isbn: ['input.body.isbn', 'response.isbn'],
       },
       invalidates: ['location', 'rack', 'readingList'],
+      writes: {
+        Hold: ['response.id'],
+      },
     },
     search: {
       ids: {
@@ -188,6 +227,9 @@ export const plan: Plan = {
         location: ['input.body.location_id', 'response.location_id'],
       },
       invalidates: ['rack', 'readingList'],
+      writes: {
+        Book: ['response.id'],
+      },
     },
   },
 };

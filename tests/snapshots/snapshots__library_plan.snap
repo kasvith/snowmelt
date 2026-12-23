@@ -3,7 +3,7 @@ source: tests/snapshots.rs
 expression: "file(&library(), \"plan.json\")"
 ---
 {
-  "version": 3,
+  "version": 4,
   "objects": {
     "author": {
       "invalidates": [
@@ -98,6 +98,11 @@ expression: "file(&library(), \"plan.json\")"
       }
     },
     "get_book": {
+      "copies": {
+        "book": [
+          "response.id"
+        ]
+      },
       "ids": {
         "/books/{}": [
           "input.id"
@@ -109,9 +114,19 @@ expression: "file(&library(), \"plan.json\")"
           "input.id",
           "response.id"
         ]
+      },
+      "records": {
+        "Book": [
+          "response.id"
+        ]
       }
     },
     "get_book_detail": {
+      "copies": {
+        "book": [
+          "response.id"
+        ]
+      },
       "ids": {
         "/books/{}": [
           "input.id"
@@ -153,6 +168,11 @@ expression: "file(&library(), \"plan.json\")"
           "input.hold_id",
           "response.id"
         ]
+      },
+      "records": {
+        "Hold": [
+          "response.id"
+        ]
       }
     },
     "get_loan": {
@@ -161,12 +181,22 @@ expression: "file(&library(), \"plan.json\")"
           "input.loan_id",
           "response.id"
         ]
+      },
+      "records": {
+        "Loan": [
+          "response.id"
+        ]
       }
     },
     "get_location": {
       "ids": {
         "location": [
           "input.location_id",
+          "response.id"
+        ]
+      },
+      "records": {
+        "Location": [
           "response.id"
         ]
       }
@@ -209,6 +239,11 @@ expression: "file(&library(), \"plan.json\")"
         "loan": [
           "response[].id"
         ]
+      },
+      "records": {
+        "Loan": [
+          "response[].id"
+        ]
       }
     },
     "list_locations": {
@@ -218,6 +253,11 @@ expression: "file(&library(), \"plan.json\")"
       ],
       "ids": {
         "location": [
+          "response[].id"
+        ]
+      },
+      "records": {
+        "Location": [
           "response[].id"
         ]
       }
@@ -232,6 +272,11 @@ expression: "file(&library(), \"plan.json\")"
         ],
         "member": [
           "input.member_id"
+        ]
+      },
+      "records": {
+        "Loan": [
+          "response[].id"
         ]
       }
     }
@@ -272,7 +317,12 @@ expression: "file(&library(), \"plan.json\")"
         "isbn",
         "rack",
         "readingList"
-      ]
+      ],
+      "writes": {
+        "Loan": [
+          "response.id"
+        ]
+      }
     },
     "create_location": {
       "ids": {
@@ -282,7 +332,12 @@ expression: "file(&library(), \"plan.json\")"
       },
       "invalidates": [
         "/locations"
-      ]
+      ],
+      "writes": {
+        "Location": [
+          "response.id"
+        ]
+      }
     },
     "delete_book": {
       "ids": {
@@ -298,7 +353,12 @@ expression: "file(&library(), \"plan.json\")"
         "location",
         "rack",
         "readingList"
-      ]
+      ],
+      "removes": {
+        "book": [
+          "input.id"
+        ]
+      }
     },
     "place_hold": {
       "ids": {
@@ -318,7 +378,12 @@ expression: "file(&library(), \"plan.json\")"
         "location",
         "rack",
         "readingList"
-      ]
+      ],
+      "writes": {
+        "Hold": [
+          "response.id"
+        ]
+      }
     },
     "search": {
       "ids": {
@@ -372,7 +437,12 @@ expression: "file(&library(), \"plan.json\")"
       "invalidates": [
         "rack",
         "readingList"
-      ]
+      ],
+      "writes": {
+        "Book": [
+          "response.id"
+        ]
+      }
     }
   }
 }

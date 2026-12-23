@@ -1,6 +1,7 @@
 import {
   MutationCache,
   type DataTag,
+  type MutationFunctionContext,
   type QueryClient,
   type QueryFilters,
 } from '@tanstack/query-core';
@@ -22,9 +23,19 @@ export type Operations = Record<string, readonly [method: Method, path: string]>
 type Objects = readonly string[];
 type Places = Record<string, readonly string[]>;
 export interface Plan {
-  version: 3;
+  version: 4;
   objects: Record<string, { belongsTo?: Objects; hasMany?: Objects; invalidates?: Objects }>;
-  queries: Record<string, { ids?: Places; collections?: Objects }>;
+  queries: Record<
+    string,
+    {
+      ids?: Places;
+      collections?: Objects;
+      /** Object → the own ids of its copies in the answer: a removed object leaves these. */
+      copies?: Places;
+      /** Named record → the own ids of its copies in the answer: a written record replaces these. */
+      records?: Places;
+    }
+  >;
   mutations: Record<
     string,
     {
@@ -33,6 +44,12 @@ export interface Plan {
       resets?: Objects;
       /** Queries it leaves as they are. */
       keeps?: Objects;
+      /** Named record → the own ids of the copies its answer holds. */
+      writes?: Places;
+      /** Object → where the id of the one it deletes is. */
+      removes?: Places;
+      /** Its queries are stale when it fails too. */
+      settled?: true;
     }
   >;
 }
@@ -54,8 +71,8 @@ export interface Post<Input, Data> extends Mutation<Input, Data> {
 // A name never spans a `/` or a brace: the compiler types `{id}` alone in `/{/a/{id}`.
 const PARAMETER = /\{([^/{}]*)\}/g;
 
-/** The ids at `place` as strings, through lists at any depth; only strings and numbers are ids. */
-function pick(from: unknown, place: string): string[] {
+/** What is at `place`, through lists at any depth. */
+function walk(from: unknown, place: string): unknown[] {
   let found: unknown[] = [from];
   for (const part of place.split('.')) {
     const key = part.replace('[]', '');
@@ -63,7 +80,34 @@ function pick(from: unknown, place: string): string[] {
       typeof one === 'object' && one !== null ? [Reflect.get(one, key)].flat(Infinity) : [],
     );
   }
-  return found.filter((id) => typeof id === 'string' || typeof id === 'number').map(String);
+  return found;
+}
+
+/** The ids at `place` as strings; only strings and numbers are ids. */
+function pick(from: unknown, place: string): string[] {
+  return walk(from, place)
+    .filter((id) => typeof id === 'string' || typeof id === 'number')
+    .map(String);
+}
+
+/** `from` with each object at `parts` put through `change`. `undefined` takes a row out of its
+ * list and leaves an object outside a list as it is. Nothing changed returns `from` itself. */
+function patch(from: unknown, parts: string[], change: (copy: unknown) => unknown): unknown {
+  const [part, ...rest] = parts;
+  if (part === undefined) return change(from);
+  if (typeof from !== 'object' || from === null) return from;
+  const key = part.replace('[]', '');
+  const value: unknown = Reflect.get(from, key);
+  let next: unknown;
+  if (Array.isArray(value)) {
+    const rows = value.flatMap((row) => {
+      const changed = patch(row, rest, change);
+      return changed === undefined ? [] : [changed];
+    });
+    const same = rows.length === value.length && rows.every((row, at) => row === value[at]);
+    next = same ? value : rows;
+  } else next = patch(value, rest, change) ?? value;
+  return next === value ? from : { ...from, [key]: next };
 }
 
 /** The caller's input without its `undefined` fields: a query's key, and the root of `input.` places. */
@@ -154,6 +198,9 @@ export function createData<Api, ObjectName extends string>({
       reset: Set<unknown>;
       /** Not refreshed: what it resets, and what the plan says it keeps. */
       left: Set<unknown>;
+      writes: [string, Objects][];
+      removes: [string, Objects][];
+      settled: boolean;
     }
   >();
   for (const [mutation, facts] of Object.entries(plan.mutations)) {
@@ -162,6 +209,9 @@ export function createData<Api, ObjectName extends string>({
     for (const query of facts.keeps ?? []) reset.delete(query);
     mutations.set(mutation, {
       ids,
+      writes: Object.entries(facts.writes ?? {}),
+      removes: Object.entries(facts.removes ?? {}),
+      settled: facts.settled ?? false,
       whole: whole(Object.keys(facts.ids ?? {}), facts.invalidates ?? []),
       reset,
       left: new Set([...reset, ...(facts.keeps ?? [])]),
@@ -211,24 +261,95 @@ export function createData<Api, ObjectName extends string>({
     for (const query of fetching) query.fetch().catch(() => {});
   }
 
+  /** Shows what the mutation's answer already tells, before any query is fetched again: the
+   * object it answers with replaces its copies, and what it deleted leaves the cache. */
+  function show(
+    client: QueryClient,
+    written: [string, unknown[]][],
+    removed: [string, Set<string>][],
+    left: Set<unknown>,
+  ) {
+    for (const query of client.getQueryCache().getAll()) {
+      const [operation, input] = query.queryKey;
+      // `hasOwn`: an operation may be named `constructor`.
+      // A query the mutation resets or keeps is not touched.
+      if (!Object.hasOwn(plan.queries, String(operation)) || left.has(operation)) continue;
+      const facts = plan.queries[String(operation)];
+      if (!facts) continue;
+      // A query that asks for a deleted object by id has nothing left to fetch. Only `input`
+      // places can match: the answer is not given to `pick`.
+      const gone = removed.some(([object, ids]) =>
+        facts.ids?.[object]?.some((place) => pick({ input }, place).some((id) => ids.has(id))),
+      );
+      if (gone) {
+        client.removeQueries({ queryKey: query.queryKey, exact: true });
+        continue;
+      }
+      if (query.state.data === undefined) continue;
+      const before = { response: query.state.data };
+      let after: unknown = before;
+      const each = (
+        places: Objects | undefined,
+        change: (copy: unknown, id: string, field: string) => unknown,
+      ) => {
+        for (const place of places ?? []) {
+          const parts = place.split('.');
+          const field = parts.pop() ?? '';
+          after = patch(after, parts, (copy) => change(copy, pick(copy, field)[0] ?? '', field));
+        }
+      };
+      for (const [object, ids] of removed)
+        each(facts.copies?.[object], (copy, id) => (ids.has(id) ? undefined : copy));
+      for (const [record, answers] of written)
+        each(
+          facts.records?.[record],
+          (copy, id, field) => answers.find((answer) => pick(answer, field)[0] === id) ?? copy,
+        );
+      if (after !== before)
+        client.setQueryData(query.queryKey, Reflect.get(Object(after), 'response'));
+    }
+  }
+
+  const settle = (
+    response: unknown,
+    input: unknown,
+    { client, mutationKey, meta }: MutationFunctionContext,
+    failed: boolean,
+  ) => {
+    // A screen that keeps its own cache for one mutation opts out with `meta: { snowmelt: false }`.
+    if (meta?.snowmelt === false) return;
+    const mutation = mutations.get(mutationKey?.[0]);
+    if (!mutation || (failed && !mutation.settled)) return;
+    const from = { input, response };
+    const ids = mutation.ids.map(([object, places]): [string, Set<string>] => [
+      object,
+      new Set(places.flatMap((place) => pick(from, place))),
+    ]);
+    // The mutation replaced this data: a reset drops it, where `refresh` shows it until the
+    // next answer.
+    void client.resetQueries({
+      predicate: ({ queryKey: [query] }) => mutation.reset.has(query),
+    });
+    if (!failed)
+      show(
+        client,
+        mutation.writes.map(([record, places]) => [
+          record,
+          // The copy is what holds the id: the place without its last part.
+          places.flatMap((place) => walk(from, place.slice(0, place.lastIndexOf('.')))),
+        ]),
+        mutation.removes.map(([object, places]): [string, Set<string>] => [
+          object,
+          new Set(places.flatMap((place) => pick(from, place))),
+        ]),
+        mutation.left,
+      );
+    refresh(client, mutation.whole, ids, mutation.left);
+  };
   const mutationCache = new MutationCache({
     // Holes skip two arguments: a named unused one fails `noUnusedParameters`.
-    onSuccess: (...[response, input, , , { client, mutationKey }]) => {
-      const operation = mutationKey?.[0];
-      const mutation = mutations.get(operation);
-      if (!mutation) return;
-      const from = { input, response };
-      const ids = mutation.ids.map(([object, places]): [string, Set<string>] => [
-        object,
-        new Set(places.flatMap((place) => pick(from, place))),
-      ]);
-      // The mutation replaced this data: a reset drops it, where `refresh` shows it until the
-      // next answer.
-      void client.resetQueries({
-        predicate: ({ queryKey: [query] }) => mutation.reset.has(query),
-      });
-      refresh(client, mutation.whole, ids, mutation.left);
-    },
+    onSuccess: (...[response, input, , , context]) => settle(response, input, context, false),
+    onError: (...[, input, , , context]) => settle(undefined, input, context, true),
   });
 
   return {

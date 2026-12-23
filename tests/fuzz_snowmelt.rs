@@ -446,6 +446,44 @@ fn plan_is_well_formed(doc: &Value, conventions: &Conventions, run: &Run) -> Val
           "P3: {name}.resets has {object:?}, no object"
         );
       }
+      // What a mutation's answer shows at once: every place is where its root says, a removed
+      // id is one of the mutation's ids, and a written record has a copy to replace.
+      for (field, root) in [
+        ("copies", "response"),
+        ("records", "response"),
+        ("writes", "response"),
+        ("removes", "input"),
+      ] {
+        for (key, at) in entry[field].as_object().into_iter().flatten() {
+          for place in strings(at) {
+            assert!(
+              place.starts_with(root) && fits(place, op),
+              "P3: {name}.{field}.{key} has the place {place:?}"
+            );
+            let id = entry["ids"][key].as_array().into_iter().flatten();
+            assert!(
+              field == "records" || field == "writes" || id.clone().any(|id| id == place),
+              "P3: {name}.{field}.{key} has {place:?}, which is no id of {key}"
+            );
+          }
+          let other = if field == "writes" {
+            "records"
+          } else {
+            "writes"
+          };
+          let sections = if field == "writes" {
+            "queries"
+          } else {
+            "mutations"
+          };
+          let all = plan[sections].as_object().unwrap();
+          assert!(
+            (field != "records" && field != "writes")
+              || all.values().any(|entry| entry[other].get(key).is_some()),
+            "P3: {name}.{field} has {key:?}, which no {other} has"
+          );
+        }
+      }
     }
   }
   plan

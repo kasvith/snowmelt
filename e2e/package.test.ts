@@ -423,10 +423,17 @@ describe.each(names)('the run time of the %s package', (name) => {
         const state = client.getQueryCache().find({ queryKey, exact: true })?.state;
         return state?.data === undefined ? 'reset' : state.isInvalidated;
       };
-      for (const query of Object.keys(plan.queries)) {
+      const removes = Object.keys(plan.mutations[mutation]?.removes ?? {});
+      for (const [query, facts] of Object.entries(plan.queries)) {
         const kind = said[n]?.get(query) ?? 'none';
         const found = `${stale(`${query} m`)} ${stale(`${query} d`)}`;
-        if (found !== expected[kind]) {
+        // A query that asks for the removed object by its id leaves the cache, which reads as a
+        // reset here; one the mutation does not join is kept.
+        const gone =
+          kind !== 'none' &&
+          removes.some((object) => facts.ids?.[object]?.some((place) => place.startsWith('input')));
+        const [, other = ''] = (expected[kind] ?? '').split(' ');
+        if (found !== (gone ? `reset ${other}` : expected[kind])) {
           wrong.push(
             `${mutation} → ${query}: explain says ${kind}; stale, matching and not: ${found}`,
           );

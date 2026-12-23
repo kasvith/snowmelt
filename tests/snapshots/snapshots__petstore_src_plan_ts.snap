@@ -6,7 +6,7 @@ expression: text
 import type { Plan } from './runtime';
 
 export const plan: Plan = {
-  version: 3,
+  version: 4,
   objects: {
     order: {
       belongsTo: ['pet'],
@@ -18,35 +18,65 @@ export const plan: Plan = {
   queries: {
     findPetsByStatus: {
       collections: ['pet'],
+      copies: {
+        pet: ['response[].id'],
+      },
       ids: {
         pet: ['response[].id'],
+      },
+      records: {
+        Pet: ['response[].id'],
       },
     },
     findPetsByTags: {
       collections: ['pet'],
+      copies: {
+        pet: ['response[].id'],
+      },
       ids: {
         pet: ['response[].id'],
+      },
+      records: {
+        Pet: ['response[].id'],
       },
     },
     getInventory: {
       collections: ['/store'],
     },
     getOrderById: {
+      copies: {
+        order: ['response.id'],
+      },
       ids: {
         '/store/order/{}': ['input.orderId'],
         order: ['input.orderId', 'response.id'],
       },
+      records: {
+        Order: ['response.id'],
+      },
     },
     getPetById: {
+      copies: {
+        pet: ['response.id'],
+      },
       ids: {
         '/pet/{}': ['input.petId'],
         pet: ['input.petId', 'response.id'],
       },
+      records: {
+        Pet: ['response.id'],
+      },
     },
     getUserByName: {
+      copies: {
+        user: ['response.id'],
+      },
       ids: {
         '/user/{}': ['input.username'],
         user: ['input.username', 'response.id'],
+      },
+      records: {
+        User: ['response.id'],
       },
     },
     loginUser: {
@@ -61,10 +91,16 @@ export const plan: Plan = {
       ids: {
         pet: ['input.body.id', 'response.id'],
       },
+      writes: {
+        Pet: ['response.id'],
+      },
     },
     createUser: {
       ids: {
         user: ['input.body.id', 'response.id'],
+      },
+      writes: {
+        User: ['response.id'],
       },
     },
     createUsersWithListInput: {
@@ -72,6 +108,9 @@ export const plan: Plan = {
         user: ['input.body[].id', 'response.id'],
       },
       invalidates: ['/user'],
+      writes: {
+        User: ['response.id'],
+      },
     },
     deleteOrder: {
       ids: {
@@ -79,16 +118,25 @@ export const plan: Plan = {
         order: ['input.orderId'],
       },
       invalidates: ['pet'],
+      removes: {
+        order: ['input.orderId'],
+      },
     },
     deletePet: {
       ids: {
         '/pet/{}': ['input.petId'],
         pet: ['input.petId'],
       },
+      removes: {
+        pet: ['input.petId'],
+      },
     },
     deleteUser: {
       ids: {
         '/user/{}': ['input.username'],
+        user: ['input.username'],
+      },
+      removes: {
         user: ['input.username'],
       },
     },
@@ -98,16 +146,25 @@ export const plan: Plan = {
         pet: ['input.body.petId', 'response.petId'],
       },
       invalidates: ['/store'],
+      writes: {
+        Order: ['response.id'],
+      },
     },
     updatePet: {
       ids: {
         pet: ['input.body.id', 'response.id'],
+      },
+      writes: {
+        Pet: ['response.id'],
       },
     },
     updatePetWithForm: {
       ids: {
         '/pet/{}': ['input.petId'],
         pet: ['input.petId', 'response.id'],
+      },
+      writes: {
+        Pet: ['response.id'],
       },
     },
     updateUser: {

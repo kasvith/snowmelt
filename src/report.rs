@@ -178,8 +178,29 @@ pub(crate) fn markdown(compiled: &Compiled, warnings: &[Warning]) -> String {
       compiled
         .conventions
         .iter()
+        .flat_map(|conventions| &conventions.settled)
+        .map(|mutation| format!("- `{mutation}` refreshes when it fails too")),
+    )
+    .chain(
+      compiled
+        .conventions
+        .iter()
         .flat_map(|conventions| &conventions.keeps)
         .map(|(mutation, kept)| format!("- `{mutation}` keeps {}", quoted(kept))),
+    )
+    .chain(
+      compiled
+        .conventions
+        .iter()
+        .flat_map(|conventions| &conventions.only)
+        .map(|(mutation, only)| {
+          let only = if only.is_empty() {
+            "nothing".into()
+          } else {
+            quoted(only)
+          };
+          format!("- `{mutation}` refreshes only {only}")
+        }),
     )
     .collect();
   if !declared.is_empty() {

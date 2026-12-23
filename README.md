@@ -89,6 +89,28 @@ const deposit = useMutation(api.depositToWallet);
 A call also carries `operation`, `params` and `query`. [docs/api-client.md](docs/api-client.md)
 describes every field, a complete `fetch` request, and how to forward to an existing client.
 
+### What a mutation's answer shows at once
+
+A refetch takes a round trip. Before it, the package uses what the mutation's answer already says:
+
+- **A written record:** where the answer is a named record with an id, such as the `Wallet` a
+  deposit answers with, it replaces every cached copy of that record with the same id, in a detail
+  query and in lists. A copy of another record of the same object is left for the refetch.
+- **A removed object:** after a `DELETE` on a path that ends in its only id, such as
+  `DELETE /wallets/{id}`, the object's rows leave cached lists, and a query that asks for it by
+  that id leaves the cache.
+
+Every query the mutation makes stale is still fetched again, so the server has the last word. A
+created object is not put into lists, where its place and the filters are not known: the refetch
+shows it. A query the mutation resets or keeps is not touched.
+
+A screen that keeps its own cache for one mutation, such as an optimistic update, turns all of
+this off for that call:
+
+```ts
+useMutation({ ...api.renameWallet, meta: { snowmelt: false }, onMutate: /* its own */ });
+```
+
 ## snowmelt.toml
 
 Every key is optional.
@@ -100,6 +122,8 @@ Every key is optional.
 - `tenant`: objects that are on every record, so a field that names one is no link (default: `["user"]`).
 - `queries`: POSTs that only read, such as a search or a check. Each is planned and written as a
   query: it refreshes nothing, and mutations make it stale.
+- `settled`: mutations that refresh when they fail too, where the server may have changed something
+  before it refused.
 - `[invalidates]`: mutation → objects it makes stale at every id, beside what the plan finds.
   A query's name in place of an object makes that one query stale, where nothing in the description
   links the two.
@@ -107,9 +131,13 @@ Every key is optional.
 - `[keeps]`: mutation → queries it leaves as they are, whatever the plan finds. A query's name keeps
   that query; an object's name keeps every query of the object. A line that keeps nothing the
   mutation would make stale is refused.
+- `[only]`: mutation → the only objects and queries it makes stale, each at every id, in place of
+  what the plan finds. An empty list makes it refresh nothing. A query added to the API later is
+  not refreshed either. A mutation here cannot be in another table.
 
 ```toml
 queries = ["searchBooks"]
+settled = ["importBooks"]
 
 [invalidates]
 syncShelves = ["book", "shelf"]
@@ -120,6 +148,9 @@ clearLibrary = ["book", "loan"]
 
 [keeps]
 markBookSeen = ["searchBooks"]
+
+[only]
+shareBook = ["listShares"]
 ```
 
 Both tables also reach every object that a listed object invalidates. Invalidate when the data is

@@ -10,6 +10,7 @@ check_out_book                      POST /v2/books/{id}/check-out
   invalidates  isbn
   invalidates  rack
   invalidates  readingList
+  writes       Loan         response.id
   by id        getLocationsEventsByLocationId  input.location_id              location
   by id        get_book                        input.id, response.id          /books/{}, book
   by id        get_book_detail                 input.id, response.id          /books/{}, book

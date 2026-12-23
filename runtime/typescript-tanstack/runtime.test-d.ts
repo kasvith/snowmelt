@@ -20,7 +20,7 @@ interface Api {
 const { api, mutationCache, invalidate } = createData<Api, 'portfolio' | 'wallet'>({
   request: async () => null,
   operations: {},
-  plan: { version: 3, objects: {}, queries: {}, mutations: {} },
+  plan: { version: 4, objects: {}, queries: {}, mutations: {} },
 });
 const client = new QueryClient({ mutationCache });
 
