@@ -121,7 +121,8 @@ created object is not put into lists, where its place and the filters are not kn
 shows it. A query the mutation resets or keeps is not touched.
 
 A screen that keeps its own cache for one mutation, such as an optimistic update, turns all of
-this off for that call:
+this off for that call (`[removes]` and `[writes]` in `snowmelt.toml` turn one of them off for
+every call of a mutation):
 
 ```ts
 useMutation({ ...api.renameWallet, meta: { snowmelt: false }, onMutate: /* its own */ });
@@ -150,6 +151,11 @@ Every key is optional.
 - `[only]`: mutation → the only objects and queries it makes stale, each at every id, in place of
   what the plan finds. An empty list makes it refresh nothing. A query added to the API later is
   not refreshed either. A mutation here cannot be in another table.
+- `[removes]`: mutation → the objects it deletes, each by the id in the mutation's path, where the
+  plan cannot tell: a `DELETE` on a path with two ids. An empty list turns off a removal the plan
+  found.
+- `[writes]`: mutation → an empty list, which keeps its answer out of every cached query where the
+  plan would write it.
 
 ```toml
 queries = ["searchBooks"]
@@ -167,6 +173,13 @@ markBookSeen = ["searchBooks"]
 
 [only]
 shareBook = ["listShares"]
+
+[removes]
+deleteLoan = ["loan"]   # DELETE /books/{bookId}/loans/{loanId}
+leaveGroup = []
+
+[writes]
+previewBook = []
 ```
 
 Both tables also reach every object that a listed object invalidates. Invalidate when the data is

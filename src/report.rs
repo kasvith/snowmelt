@@ -202,6 +202,22 @@ pub(crate) fn markdown(compiled: &Compiled, warnings: &[Warning]) -> String {
           format!("- `{mutation}` refreshes only {only}")
         }),
     )
+    .chain(compiled.conventions.iter().flat_map(|conventions| {
+      let tables = [
+        ("removes", &conventions.removes),
+        ("writes", &conventions.writes),
+      ];
+      tables.into_iter().flat_map(|(table, declared)| {
+        declared.iter().map(move |(mutation, listed)| {
+          let listed = if listed.is_empty() {
+            "nothing".into()
+          } else {
+            quoted(listed)
+          };
+          format!("- `{mutation}` {table} {listed}")
+        })
+      })
+    }))
     .collect();
   if !declared.is_empty() {
     out.push(String::new());
