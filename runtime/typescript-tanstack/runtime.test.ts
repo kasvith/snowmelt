@@ -263,6 +263,27 @@ describe('a query', () => {
       },
     ]);
   });
+
+  it('is a function for a POST too, where the plan has it as a query, and sends its body', async () => {
+    const calls: Call[] = [];
+    const { api } = createData<Loose, string>({
+      request: async (call) => (calls.push(call), [{ id: 'w1' }]),
+      operations: { searchWallets: ['POST', '/api/wallets/search'] },
+      plan: { version: 3, objects: {}, queries: { searchWallets: {} }, mutations: {} },
+    });
+    const options = api.searchWallets({ body: { name: 'cash' } });
+    expect(options.queryKey).toStrictEqual(['searchWallets', { body: { name: 'cash' } }]);
+    expect(await new QueryClient().fetchQuery(options)).toStrictEqual([{ id: 'w1' }]);
+    expect(calls).toStrictEqual([
+      {
+        operation: 'searchWallets',
+        method: 'POST',
+        path: '/api/wallets/search',
+        body: { name: 'cash' },
+        signal: expect.any(AbortSignal),
+      },
+    ]);
+  });
 });
 
 describe('the flat input', () => {
@@ -800,5 +821,56 @@ describe('a mutation that resets', () => {
       isInvalidated: false,
     });
     expect(calls).toStrictEqual(['clearLibrary']);
+  });
+});
+
+describe('a mutation that keeps a query', () => {
+  it('leaves it fresh and with its data, though it would be stale whole, by id or reset', async () => {
+    const data = createData<Loose, string>({
+      request: () => Promise.resolve({}),
+      operations: {
+        getBook: ['GET', '/books/{id}'],
+        getCover: ['GET', '/books/{id}/cover'],
+        listBooks: ['GET', '/books'],
+        getMember: ['GET', '/members/{id}'],
+        getCard: ['GET', '/members/{id}/card'],
+        renameBook: ['PATCH', '/books/{id}'],
+      },
+      plan: {
+        version: 3,
+        objects: { book: {}, member: {} },
+        queries: {
+          getBook: { ids: { book: ['input.id'] } },
+          getCover: { ids: { book: ['input.id'] } },
+          listBooks: { collections: ['book'] },
+          getMember: { ids: { member: ['input.id'] } },
+          getCard: { ids: { member: ['input.id'] } },
+        },
+        mutations: {
+          renameBook: {
+            ids: { book: ['input.id'] },
+            resets: ['member'],
+            keeps: ['getCover', 'listBooks', 'getCard'],
+          },
+        },
+      },
+    });
+    const client = new QueryClient({ mutationCache: data.mutationCache });
+    const { getBook, getCover, listBooks, getMember, getCard, renameBook } = data.api;
+    const queries = [getBook, getCover, getMember, getCard].map((query) => query({ id: 'b1' }));
+    for (const query of [...queries, listBooks()]) client.setQueryData(query.queryKey, 'before');
+    await new MutationObserver(client, renameBook).mutate({ id: 'b1' });
+    await settled();
+    const state = (query: { queryKey: readonly unknown[] }) => {
+      const { data, isInvalidated } = client.getQueryState(query.queryKey) ?? {};
+      return [data, isInvalidated];
+    };
+    expect(queries.map(state)).toStrictEqual([
+      ['before', true],
+      ['before', false],
+      [undefined, false],
+      ['before', false],
+    ]);
+    expect(state(listBooks())).toStrictEqual(['before', false]);
   });
 });

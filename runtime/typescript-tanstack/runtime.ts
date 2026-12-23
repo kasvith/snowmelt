@@ -25,7 +25,16 @@ export interface Plan {
   version: 3;
   objects: Record<string, { belongsTo?: Objects; hasMany?: Objects; invalidates?: Objects }>;
   queries: Record<string, { ids?: Places; collections?: Objects }>;
-  mutations: Record<string, { ids?: Places; invalidates?: Objects; resets?: Objects }>;
+  mutations: Record<
+    string,
+    {
+      ids?: Places;
+      invalidates?: Objects;
+      resets?: Objects;
+      /** Queries it leaves as they are. */
+      keeps?: Objects;
+    }
+  >;
 }
 /** TanStack Query options: a caller spreads them and overrides any. The key carries the type of
  * the data, as `queryOptions()` tags it, so `getQueryData` and `setQueryData` know it. */
@@ -116,7 +125,8 @@ export function createData<Api, ObjectName extends string>({
       mutationKey: [operation],
       mutationFn: (input: unknown) => request(call(defined(input))),
     };
-    if (method === 'GET') api[operation] = query;
+    // A POST is a query where the plan has it as one: the conventions declared it.
+    if (method === 'GET' || Object.hasOwn(plan.queries, operation)) api[operation] = query;
     else if (method === 'POST') api[operation] = { ...mutation, query };
     else api[operation] = mutation;
   }
@@ -138,14 +148,23 @@ export function createData<Api, ObjectName extends string>({
     ]);
   const mutations = new Map<
     unknown,
-    { ids: [string, Objects][]; whole: Set<unknown>; reset: Set<unknown> }
+    {
+      ids: [string, Objects][];
+      whole: Set<unknown>;
+      reset: Set<unknown>;
+      /** Not refreshed: what it resets, and what the plan says it keeps. */
+      left: Set<unknown>;
+    }
   >();
   for (const [mutation, facts] of Object.entries(plan.mutations)) {
     const ids = Object.entries(facts.ids ?? {});
+    const reset = whole([], facts.resets ?? []);
+    for (const query of facts.keeps ?? []) reset.delete(query);
     mutations.set(mutation, {
       ids,
       whole: whole(Object.keys(facts.ids ?? {}), facts.invalidates ?? []),
-      reset: whole([], facts.resets ?? []),
+      reset,
+      left: new Set([...reset, ...(facts.keeps ?? [])]),
     });
   }
   const invalidatesOf = new Map(
@@ -153,18 +172,18 @@ export function createData<Api, ObjectName extends string>({
   );
 
   /** Rules 2 and 3: a query outside `stale` is stale only when an id it shows is one of `ids`.
-   * A query in `reset` is left out: its reset fetches it. */
+   * A query in `left` is left out: its reset fetches it, or the plan says the mutation keeps it. */
   function refresh(
     client: QueryClient,
     stale: Set<unknown>,
     ids: [string, Set<string>][],
-    reset?: Set<unknown>,
+    left?: Set<unknown>,
   ) {
     const affected: NonNullable<QueryFilters['predicate']> = ({
       queryKey: [operation, input],
       state,
     }) => {
-      if (reset?.has(operation)) return false;
+      if (left?.has(operation)) return false;
       if (stale.has(operation)) return true;
       const places = queries.get(operation);
       if (!places) return false;
@@ -208,7 +227,7 @@ export function createData<Api, ObjectName extends string>({
       void client.resetQueries({
         predicate: ({ queryKey: [query] }) => mutation.reset.has(query),
       });
-      refresh(client, mutation.whole, ids, mutation.reset);
+      refresh(client, mutation.whole, ids, mutation.left);
     },
   });
 

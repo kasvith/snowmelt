@@ -1419,11 +1419,11 @@ fn a_declaration_that_names_no_mutation_or_no_object_is_refused() {
       ),
       (
         "syncShelves = ['book', 'shelf']",
-        "no object is named `shelf`",
+        "no object or query is named `shelf`",
       ),
       (
         "syncShelves = ['/books/{}']",
-        "no object is named `/books/{}`",
+        "no object or query is named `/books/{}`",
       ),
       ("syncShelves = []", "its list of objects is empty"),
     ] {
@@ -1433,5 +1433,212 @@ fn a_declaration_that_names_no_mutation_or_no_object_is_refused() {
         format!("the conventions' `[{table}]` has `{name}`: {why}")
       );
     }
+  }
+}
+
+/// `POST /books/search`, which answers with books, beside a create and a rename of a book.
+fn search(conventions: &str) -> Result<Compiled, String> {
+  let (paths, schemas) = library();
+  let paths = and(
+    paths,
+    json!({
+      "/books": { "post": op("createBook", r("Book")) },
+      "/books/{id}": { "get": op("getBook", r("Book")), "patch": done("renameBook") },
+      "/books/search": {
+        "post": with_body(op("searchBooks", list(r("Book"))), object(&["title"])),
+      },
+    }),
+  );
+  let text = doc(paths, json!({ "schemas": schemas }));
+  compile(&text, &Conventions::from_toml(conventions)?)
+}
+
+#[test]
+fn a_post_declared_a_query_is_planned_as_one_and_goes_stale_like_one() {
+  let compiled = search("").unwrap();
+  assert!(compiled.plan.mutations.contains_key("searchBooks"));
+  assert!(!compiled.plan.queries.contains_key("searchBooks"));
+  // As a mutation it would refresh the book it finds.
+  assert_eq!(rows(&compiled, "searchBooks"), ["by id getBook"]);
+
+  let compiled = search("queries = ['searchBooks']").unwrap();
+  assert!(!compiled.plan.mutations.contains_key("searchBooks"));
+  assert_eq!(
+    serde_json::to_value(&compiled.plan.queries["searchBooks"]).unwrap(),
+    json!({ "collections": ["book"], "ids": { "book": ["response[].id"] } })
+  );
+  // It collects books, so every mutation of a book makes it stale.
+  assert_eq!(
+    rows(&compiled, "searchBooks"),
+    ["all createBook", "all renameBook"]
+  );
+}
+
+#[test]
+fn a_declared_query_is_written_as_a_query_and_listed_in_the_report() {
+  let file = |conventions: &str, path: &str| {
+    let files = emit(&search(conventions).unwrap(), "api.json");
+    files.into_iter().find(|(at, _)| at == path).unwrap().1
+  };
+  let line = |text: String| {
+    let found = text.lines().find(|line| line.contains("searchBooks"));
+    found.unwrap().trim().to_string()
+  };
+  assert_eq!(line(file("", "src/types.ts")), "searchBooks: Post<{");
+  assert_eq!(
+    line(file("queries = ['searchBooks']", "src/types.ts")),
+    "searchBooks(input?: {"
+  );
+  assert!(!file("", "REPORT.md").contains("## Declared"));
+  let report = file("queries = ['searchBooks']", "REPORT.md");
+  assert!(
+    report.contains("\n\n## Declared\n\n- `searchBooks` is a query\n\n## "),
+    "{report}"
+  );
+}
+
+#[test]
+fn a_declared_query_that_is_no_post_mutation_is_refused() {
+  for (name, why) in [
+    (
+      "searchBook",
+      "no operation is named `searchBook`; the closest are searchBooks, createBook, getBook",
+    ),
+    ("getBook", "it is a query already"),
+    ("renameBook", "only a POST can be a query"),
+  ] {
+    assert_eq!(
+      search(&format!("queries = ['{name}']")).unwrap_err(),
+      format!("the conventions' `queries` has `{name}`: {why}")
+    );
+  }
+  // Listed twice, it is a query the second time.
+  assert_eq!(
+    search("queries = ['searchBooks', 'searchBooks']").unwrap_err(),
+    "the conventions' `queries` has `searchBooks`: it is a query already"
+  );
+}
+
+#[test]
+fn a_declaration_that_names_a_query_reaches_that_query_alone() {
+  assert_eq!(rows(&declared("").unwrap(), "syncShelves"), [""; 0]);
+  for (table, label) in [("invalidates", "all"), ("resets", "reset")] {
+    let compiled = declared(&format!("[{table}]\nsyncShelves = ['getMember']")).unwrap();
+    assert_eq!(
+      rows(&compiled, "syncShelves"),
+      [format!("{label} getMember")]
+    );
+    assert_eq!(
+      rows(&compiled, "getMember")
+        .iter()
+        .filter(|row| row.ends_with("syncShelves"))
+        .count(),
+      1
+    );
+  }
+}
+
+#[test]
+fn a_declared_name_that_is_an_object_and_a_query_is_the_object() {
+  let (paths, schemas) = library();
+  let paths = and(
+    paths,
+    json!({ "/books/{id}": { "get": op("book", r("Book")), "patch": done("renameBook") } }),
+  );
+  let text = doc(paths, json!({ "schemas": schemas }));
+  let conventions = Conventions::from_toml("[invalidates]\nrenameBook = ['book']").unwrap();
+  let compiled = compile(&text, &conventions).unwrap();
+  assert!(!compiled.plan.queries["book"].collections.contains("book"));
+}
+
+/// `lend` names a book and a member in its body; only `bookId` is required.
+fn lending(conventions: &str, answer: Value) -> Compiled {
+  let (paths, schemas) = library();
+  let mut body = object(&["bookId", "memberId"]);
+  body["required"] = json!(["bookId"]);
+  let lend = with_body(op("lend", answer), body);
+  compiled_with(
+    conventions,
+    and(paths, json!({ "/lend": { "post": lend } })),
+    json!({ "schemas": schemas }),
+  )
+}
+
+#[test]
+fn a_mutation_whose_only_id_of_an_object_is_optional_is_warned() {
+  let compiled = lending("", json!({}));
+  // The book id is required, so only the member is listed.
+  assert_eq!(
+    warnings(&compiled, "optional-id"),
+    ["POST /lend: member at input.body.memberId"]
+  );
+}
+
+#[test]
+fn an_optional_id_is_not_warned_where_the_answer_or_a_declaration_covers_it() {
+  let compiled = lending("", object(&["memberId"]));
+  assert_eq!(warnings(&compiled, "optional-id"), [""; 0]);
+  let compiled = lending("[invalidates]\nlend = ['member']", json!({}));
+  assert_eq!(warnings(&compiled, "optional-id"), [""; 0]);
+}
+
+#[test]
+fn a_kept_query_is_left_as_it_is_by_its_name_or_as_an_object_s_query() {
+  let before = search("queries = ['searchBooks']").unwrap();
+  assert_eq!(
+    rows(&before, "renameBook"),
+    ["by id getBook", "all searchBooks"]
+  );
+
+  let named = search("queries = ['searchBooks']\n[keeps]\nrenameBook = ['searchBooks']").unwrap();
+  assert_eq!(rows(&named, "renameBook"), ["by id getBook"]);
+  assert_eq!(rows(&named, "searchBooks"), ["all createBook"]);
+  assert_eq!(
+    serde_json::to_value(&named.plan.mutations["renameBook"].keeps).unwrap(),
+    json!(["searchBooks"])
+  );
+
+  let object = search("queries = ['searchBooks']\n[keeps]\nrenameBook = ['book']").unwrap();
+  assert_eq!(rows(&object, "renameBook"), [""; 0]);
+  // It invalidates no query because the conventions say so: that is no warning.
+  assert_eq!(warnings(&object, "no-invalidation"), [""; 0]);
+  let report = emit(&object, "api.json")
+    .into_iter()
+    .find(|(path, _)| path == "REPORT.md")
+    .unwrap()
+    .1;
+  assert!(
+    report.contains("\n- `renameBook` keeps `book`\n"),
+    "{report}"
+  );
+}
+
+#[test]
+fn a_keep_that_names_nothing_the_mutation_makes_stale_is_refused() {
+  for (line, why) in [
+    (
+      "renameBok = ['book']",
+      "no operation is named `renameBok`; the closest are renameBook, createBook, getBook",
+    ),
+    ("getBook = ['book']", "it is not a mutation of the plan"),
+    ("renameBook = []", "its list of queries is empty"),
+    (
+      "renameBook = ['shelf']",
+      "no object or query is named `shelf`",
+    ),
+    (
+      "renameBook = ['getMember']",
+      "it makes no query of `getMember` stale",
+    ),
+    (
+      "renameBook = ['member']",
+      "it makes no query of `member` stale",
+    ),
+  ] {
+    let (name, _) = line.split_once(' ').unwrap();
+    assert_eq!(
+      search(&format!("[keeps]\n{line}")).unwrap_err(),
+      format!("the conventions' `[keeps]` has `{name}`: {why}")
+    );
   }
 }

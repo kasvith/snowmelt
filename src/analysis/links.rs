@@ -21,7 +21,7 @@ impl Analysis<'_> {
     let mut belongs_to = Links::new();
     let mut has_many = Links::new();
     for (name, object) in &self.records {
-      let (found, _) = self.ids_in(Some(&Type::Ref(name.clone())), "record");
+      let (found, _) = self.ids_in(Some(&Type::Ref(name.clone())), "record", false);
       for found in found {
         let Some(other) = found.object() else {
           continue;

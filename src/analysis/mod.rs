@@ -33,12 +33,14 @@ pub(crate) fn analyse(
   }
   if let Some(conventions) = conventions {
     declare(&mut plan, ops, conventions)?;
+    keep(&mut plan, ops, conventions)?;
   }
   let warnings = warnings(ops, &facts, &plan);
   Ok((plan, warnings))
 }
 
-/// Adds each declared object, with every object it invalidates, to its mutation.
+/// Adds each declared object, with every object it invalidates, or each declared query, to its
+/// mutation.
 fn declare(plan: &mut Plan, ops: &[Operation], conventions: &Conventions) -> Result<(), String> {
   for (table, name, objects) in conventions.declarations() {
     let refused = |why: String| format!("the conventions' `[{table}]` has `{name}`: {why}");
@@ -60,10 +62,63 @@ fn declare(plan: &mut Plan, ops: &[Operation], conventions: &Conventions) -> Res
       &mut mutation.invalidates
     };
     for name in objects {
-      let object = plan.objects.get(name);
-      let object = object.ok_or_else(|| refused(format!("no object is named `{name}`")))?;
+      // A query's own name is a place only it collects, so a mutation can reach it alone. An
+      // object of the same name comes first, as it did before a query could be named.
+      if let Some(object) = plan.objects.get(name) {
+        set.extend(object.invalidates.iter().cloned());
+      } else if let Some(query) = plan.queries.get_mut(name) {
+        query.collections.insert(name.clone());
+      } else {
+        return Err(refused(format!("no object or query is named `{name}`")));
+      }
       set.insert(name.clone());
-      set.extend(object.invalidates.iter().cloned());
+    }
+  }
+  Ok(())
+}
+
+/// Adds each query the conventions say a mutation leaves as it is: one by its name, or every
+/// query of an object. One that the mutation would not make stale is refused, so a line that no
+/// longer does anything is found.
+fn keep(plan: &mut Plan, ops: &[Operation], conventions: &Conventions) -> Result<(), String> {
+  for (name, kept) in &conventions.keeps {
+    let refused = |why: String| format!("the conventions' `[keeps]` has `{name}`: {why}");
+    if !ops.iter().any(|op| op.name == *name) {
+      return Err(refused(crate::explain::unknown(ops, name)));
+    }
+    let Some(mutation) = plan.mutations.get(name) else {
+      return Err(refused("it is not a mutation of the plan".into()));
+    };
+    if kept.is_empty() {
+      return Err(refused("its list of queries is empty".into()));
+    }
+    let mut keeps = std::collections::BTreeSet::new();
+    for kept in kept {
+      let of_object = plan.objects.contains_key(kept);
+      if !of_object && !plan.queries.contains_key(kept) {
+        return Err(refused(format!("no object or query is named `{kept}`")));
+      }
+      let before = keeps.len();
+      keeps.extend(
+        plan
+          .queries
+          .iter()
+          .filter(|(query, facts)| {
+            if of_object {
+              facts.collections.contains(kept) || facts.ids.contains_key(kept)
+            } else {
+              *query == kept
+            }
+          })
+          .filter(|(query, facts)| join::join(mutation, query, facts).is_some())
+          .map(|(query, _)| query.clone()),
+      );
+      if keeps.len() == before {
+        return Err(refused(format!("it makes no query of `{kept}` stale")));
+      }
+    }
+    if let Some(mutation) = plan.mutations.get_mut(name) {
+      mutation.keeps = keeps;
     }
   }
   Ok(())
@@ -74,7 +129,10 @@ fn warnings(ops: &[Operation], facts: &[Facts], plan: &Plan) -> Vec<Warning> {
   let no_invalidation = mutations()
     .filter(|op| {
       let mutation = plan.mutations.get(&op.name);
-      mutation.is_some_and(|mutation| class(plan, mutation) == Class::NoInvalidation)
+      // One that keeps queries invalidates none because the conventions say so.
+      mutation.is_some_and(|mutation| {
+        mutation.keeps.is_empty() && class(plan, mutation) == Class::NoInvalidation
+      })
     })
     .map(Operation::title)
     .collect();
@@ -116,6 +174,29 @@ fn warnings(ops: &[Operation], facts: &[Facts], plan: &Plan) -> Vec<Warning> {
         .map(|root| format!("{}: {root}", op.title()))
     })
     .collect();
+  // The mutation's only ids of an object may be left out of what is sent, and then no query of
+  // that object goes stale by id.
+  let mut optional = Vec::new();
+  for (op, facts) in ops.iter().zip(facts) {
+    let Some(mutation) = plan.mutations.get(&op.name) else {
+      continue;
+    };
+    for (object, at) in &mutation.ids {
+      let sent = |place: &String| facts.ids.iter().find(|found| found.at == *place);
+      if !mutation.invalidates.contains(object)
+        && at
+          .iter()
+          .all(|place| sent(place).is_some_and(|found| found.optional))
+        && plan
+          .queries
+          .values()
+          .any(|query| query.ids.contains_key(object))
+      {
+        let at: Vec<&str> = at.iter().map(String::as_str).collect();
+        optional.push(format!("{}: {object} at {}", op.title(), at.join(", ")));
+      }
+    }
+  }
   let places = |n: &usize| crate::report::plural(*n, "place");
   let all = [
     ("no-invalidation", no_invalidation),
@@ -134,6 +215,7 @@ fn warnings(ops: &[Operation], facts: &[Facts], plan: &Plan) -> Vec<Warning> {
         .map(|((name, object), n)| format!("{name} as {object} ({})", places(n)))
         .collect(),
     ),
+    ("optional-id", optional),
     ("cut", cut),
   ];
   crate::warnings(all)

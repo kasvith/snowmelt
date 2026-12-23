@@ -16,10 +16,14 @@ pub struct Conventions {
   pub keys: Vec<String>,
   /// Objects that are on every record, so a field that names one is not a link.
   pub tenant: Vec<String>,
+  /// POSTs that only read: each is planned and written as a query.
+  pub queries: Vec<String>,
   /// Mutation → objects it makes stale that its input and response never name.
   pub invalidates: BTreeMap<String, Vec<String>>,
   /// Mutation → objects whose data it replaces: their queries are reset.
   pub resets: BTreeMap<String, Vec<String>>,
+  /// Mutation → queries it leaves as they are, each by its name or as an object's queries.
+  pub keeps: BTreeMap<String, Vec<String>>,
 }
 
 impl Default for Conventions {
@@ -30,8 +34,10 @@ impl Default for Conventions {
       ids: ["Id".into(), "Ids".into()],
       keys: Vec::new(),
       tenant: vec!["user".into()],
+      queries: Vec::new(),
       invalidates: BTreeMap::new(),
       resets: BTreeMap::new(),
+      keeps: BTreeMap::new(),
     }
   }
 }
