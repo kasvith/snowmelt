@@ -29,6 +29,8 @@ pub fn explain(compiled: &Compiled, name: &str) -> Result<String, String> {
         .iter()
         .map(|object| ("resets", object.as_str(), String::new())),
     );
+    facts.extend(places("writes", &mutation.writes));
+    facts.extend(places("removes", &mutation.removes));
     facts.extend(
       mutation
         .keeps

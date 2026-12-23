@@ -16,6 +16,8 @@ pub(crate) struct Found {
   pub optional: bool,
   /// A record naming what it belongs to: not a reason to refetch a query that shows it.
   pub link: bool,
+  /// The named record this is the own id of, when the place holds that record itself: a copy.
+  pub record: Option<String>,
 }
 
 impl Found {
@@ -28,6 +30,7 @@ impl Found {
       listed: false,
       optional: false,
       link: false,
+      record: None,
     }
   }
 
@@ -47,6 +50,8 @@ const BUDGET: usize = 20_000;
 struct Under {
   listed: bool,
   optional: bool,
+  /// One member of a union or an intersection: the place holds more or less than the member.
+  mixed: bool,
 }
 
 struct Walk<'v> {
@@ -84,6 +89,7 @@ impl Analysis<'_> {
       let under = Under {
         listed: false,
         optional,
+        mixed: false,
       };
       self.walk(ty, root, None, under, 0, &mut walk);
     }
@@ -128,7 +134,19 @@ impl Analysis<'_> {
         walk.seen.push(name);
         let own = self.records.get(name).map(String::as_str).or(own);
         if let Some(named) = self.types.get(name.as_str()) {
+          let mark = walk.out.len();
           self.inside(named, at, own, under, depth, walk);
+          // Only where the place holds the record and nothing else: a member of a union shares
+          // its place with other records, and an intersection adds fields to it.
+          let whole = !under.mixed && matches!(named, Type::Object { .. });
+          if whole && self.records.contains_key(name) {
+            let id = format!("{at}.{}", self.bare);
+            for found in walk.out.iter_mut().skip(mark) {
+              if found.own && found.at == id {
+                found.record = Some(name.clone());
+              }
+            }
+          }
         }
       }
       Type::Nullable(inner) => self.inside(
@@ -148,7 +166,11 @@ impl Analysis<'_> {
           let place = format!("{at}.{name}");
           let is_own = *name == self.bare;
           let optional = under.optional || !field.required || matches!(field.ty, Type::Nullable(_));
-          let under = Under { optional, ..under };
+          let under = Under {
+            optional,
+            mixed: false,
+            ..under
+          };
           let lookup = match own {
             Some(object) if is_own => Lookup::Object(object.to_string()),
             _ if is_own => Lookup::NotId,
@@ -171,6 +193,7 @@ impl Analysis<'_> {
         own,
         Under {
           listed: true,
+          mixed: false,
           ..under
         },
         deeper,
@@ -179,7 +202,11 @@ impl Analysis<'_> {
       Type::Union(members) | Type::All(members) => {
         // A value is one member of a union, so a field of a member may not be there.
         let optional = under.optional || matches!(ty, Type::Union(_));
-        let under = Under { optional, ..under };
+        let under = Under {
+          optional,
+          mixed: true,
+          ..under
+        };
         for member in members.iter().filter(|member| walked(member)) {
           self.walk(member, at, own, under, deeper, walk);
         }

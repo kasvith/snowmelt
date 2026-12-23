@@ -30,7 +30,7 @@ const operations: Operations = {
 
 /** The facts the plan of `tests/fixtures/brokerage.json` has for these operations. */
 const brokeragePlan: Plan = {
-  version: 3,
+  version: 4,
   objects: {
     mergedPortfolio: { hasMany: ['portfolio', 'wallet'] },
     portfolio: { hasMany: ['position'], invalidates: ['mergedPortfolio'] },
@@ -140,8 +140,16 @@ it('has the operations and the facts the compiler gives the brokerage fixture', 
   ]);
   expect(built.operations).toMatchObject(operations);
   for (const kind of ['objects', 'queries', 'mutations'] as const)
-    for (const [name, facts] of Object.entries(brokeragePlan[kind]))
-      expect(plan[kind][name], name).toStrictEqual(facts);
+    for (const [name, facts] of Object.entries(brokeragePlan[kind])) {
+      // The plan of these tests refreshes only; what an answer shows at once is in
+      // `effects.test.ts`.
+      const refresh = Object.fromEntries(
+        Object.entries(plan[kind][name]).filter(
+          ([fact]) => !['copies', 'records', 'writes', 'removes'].includes(fact),
+        ),
+      );
+      expect(refresh, name).toStrictEqual(facts);
+    }
 });
 
 describe('the deposit check', () => {
@@ -269,7 +277,7 @@ describe('a query', () => {
     const { api } = createData<Loose, string>({
       request: async (call) => (calls.push(call), [{ id: 'w1' }]),
       operations: { searchWallets: ['POST', '/api/wallets/search'] },
-      plan: { version: 3, objects: {}, queries: { searchWallets: {} }, mutations: {} },
+      plan: { version: 4, objects: {}, queries: { searchWallets: {} }, mutations: {} },
     });
     const options = api.searchWallets({ body: { name: 'cash' } });
     expect(options.queryKey).toStrictEqual(['searchWallets', { body: { name: 'cash' } }]);
@@ -316,7 +324,7 @@ describe('the flat input', () => {
     const { api } = createData<Loose, string>({
       request: async (call) => calls.push(call),
       operations: { file: ['GET', '/{/a/{id}.json'] },
-      plan: { version: 3, objects: {}, queries: {}, mutations: {} },
+      plan: { version: 4, objects: {}, queries: {}, mutations: {} },
     });
     const query = api.file({ id: 'w1' });
     await query.queryFn({});
@@ -466,7 +474,7 @@ describe('the three rules', () => {
     const data = createData<Loose, string>({
       request: async () => response,
       operations: ruleOperations,
-      plan: { version: 3, objects: {}, ...plan },
+      plan: { version: 4, objects: {}, ...plan },
     });
     const client = new QueryClient({ mutationCache: data.mutationCache });
     for (const id of ['1', '2']) client.setQueryData(data.api.r({ id }).queryKey, { id });
@@ -731,7 +739,7 @@ describe('a mutation that resets', () => {
         clearLibrary: ['POST', '/clear'],
       },
       plan: {
-        version: 3,
+        version: 4,
         objects: { book: {}, member: {} },
         queries: {
           getBook: { ids: { book: ['input.id'] } },
@@ -837,7 +845,7 @@ describe('a mutation that keeps a query', () => {
         renameBook: ['PATCH', '/books/{id}'],
       },
       plan: {
-        version: 3,
+        version: 4,
         objects: { book: {}, member: {} },
         queries: {
           getBook: { ids: { book: ['input.id'] } },

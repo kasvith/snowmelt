@@ -4,8 +4,8 @@ use serde::Serialize;
 
 use super::ids::Found;
 use super::links::Links;
-use super::objects::{is_param, param_name, placeable, Analysis};
-use crate::model::{Operation, Part};
+use super::objects::{is_param, param_name, placeable, singular, Analysis};
+use crate::model::{Method, Operation, Part};
 
 /// Object → the places where an id of it is.
 pub type Places = BTreeMap<String, BTreeSet<String>>;
@@ -36,8 +36,14 @@ pub struct Object {
 pub struct Query {
   #[serde(skip_serializing_if = "BTreeSet::is_empty")]
   pub collections: BTreeSet<String>,
+  /// Object → the own ids of its copies in the response: a removed object leaves these.
+  #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+  pub copies: Places,
   #[serde(skip_serializing_if = "BTreeMap::is_empty")]
   pub ids: Places,
+  /// Named record → the own ids of its copies in the response: a written record replaces these.
+  #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+  pub records: Places,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -46,12 +52,21 @@ pub struct Mutation {
   pub ids: Places,
   #[serde(skip_serializing_if = "BTreeSet::is_empty")]
   pub invalidates: BTreeSet<String>,
-  /// Objects whose queries lose their data; a query it resets is not also invalidated.
-  #[serde(skip_serializing_if = "BTreeSet::is_empty")]
-  pub resets: BTreeSet<String>,
   /// Queries it leaves as they are, whatever else it says.
   #[serde(skip_serializing_if = "BTreeSet::is_empty")]
   pub keeps: BTreeSet<String>,
+  /// Object → where the id of the one it deletes is: the end of its path.
+  #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+  pub removes: Places,
+  /// Objects whose queries lose their data; a query it resets is not also invalidated.
+  #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+  pub resets: BTreeSet<String>,
+  /// Refreshes when it fails too: the conventions say the server may have changed something.
+  #[serde(skip_serializing_if = "std::ops::Not::not")]
+  pub settled: bool,
+  /// Named record → the own ids of the copies its response holds: the newest there are.
+  #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+  pub writes: Places,
 }
 
 pub(crate) fn json(plan: &Plan) -> String {
@@ -65,6 +80,8 @@ pub(crate) struct Facts {
   pub ids: Vec<Found>,
   pub shows: Vec<Found>,
   pub collections: Vec<String>,
+  /// The object a `DELETE` removes, and where its id is: the one its path ends in the id of.
+  pub removes: Option<(String, String)>,
   /// The roots whose walk was cut: `input.body`, `response`.
   pub cut: Vec<String>,
 }
@@ -109,9 +126,28 @@ impl Analysis<'_> {
     self.mark_links(&mut shows);
     let mut collections = self.collections(segments);
     collections.retain(|object| !in_path.contains(object));
+    // `DELETE /groups/{id}/books/{bookId}` may take a book out of a group and delete no book, so
+    // the id must be the only one in the path, and name what the segment before it names.
+    let params = segments.iter().filter(|segment| is_param(segment)).count();
+    let removes = match segments.as_slice() {
+      [.., before, last]
+        if op.transport.method == Method::Delete
+          && params == 1
+          && is_param(last)
+          // As for an id: a name with a dot or a bracket has no place.
+          && placeable(param_name(last))
+          && !is_param(before) =>
+      {
+        let lookup = self.param_lookup(segments, segments.len().saturating_sub(1));
+        let object = lookup.object().filter(|object| *object == singular(before));
+        object.map(|object| (object.to_string(), format!("input.{}", param_name(last))))
+      }
+      _ => None,
+    };
     Facts {
       ids,
       shows,
+      removes,
       collections,
       cut,
     }
@@ -139,6 +175,20 @@ impl Analysis<'_> {
       }
     }
   }
+}
+
+/// The places of each named record's copies.
+fn records<'f>(ids: impl Iterator<Item = &'f Found>) -> Places {
+  let mut places = Places::new();
+  for id in ids {
+    if let Some(record) = &id.record {
+      places
+        .entry(record.clone())
+        .or_default()
+        .insert(id.at.clone());
+    }
+  }
+  places
 }
 
 fn group<'f>(ids: impl Iterator<Item = &'f Found>) -> Places {
@@ -201,7 +251,7 @@ pub(crate) fn build(
   has_many: &Links,
 ) -> Plan {
   let mut plan = Plan {
-    version: 3,
+    version: 4,
     ..Plan::default()
   };
   for object in objects {
@@ -221,9 +271,12 @@ pub(crate) fn build(
   for (op, facts) in ops.iter().zip(facts) {
     if op.is_query() {
       let shown = facts.shows.iter().filter(|id| !id.link);
+      let copies = || facts.shows.iter().filter(|id| id.own);
       let query = Query {
         collections: facts.collections.iter().cloned().collect(),
         ids: group(facts.ids.iter().chain(shown)),
+        copies: group(copies()),
+        records: records(copies()),
       };
       plan.queries.insert(op.name.clone(), query);
     } else {
@@ -233,9 +286,19 @@ pub(crate) fn build(
         .into_iter()
         .filter(|object| !ids.contains_key(object))
         .collect();
+      // What it deleted is not written back.
+      let written = facts.shows.iter().filter(|id| {
+        id.own && id.object() != facts.removes.as_ref().map(|(object, _)| object.as_str())
+      });
       let mutation = Mutation {
         ids,
         invalidates,
+        writes: records(written),
+        removes: facts
+          .removes
+          .iter()
+          .map(|(object, at)| (object.clone(), BTreeSet::from([at.clone()])))
+          .collect(),
         ..Mutation::default()
       };
       plan.mutations.insert(op.name.clone(), mutation);
@@ -243,6 +306,25 @@ pub(crate) fn build(
   }
   add_places(&mut plan, ops);
   plan
+}
+
+/// Leaves out a copy nothing writes or removes, and a write no query has a copy of.
+pub(crate) fn prune(plan: &mut Plan) {
+  let of = |facts: fn(&Mutation) -> Vec<&String>| -> BTreeSet<String> {
+    let all = plan.mutations.values().flat_map(facts);
+    all.cloned().collect()
+  };
+  let written = of(|mutation| mutation.writes.keys().collect());
+  let removed = of(|mutation| mutation.removes.keys().collect());
+  let mut held = BTreeSet::new();
+  for query in plan.queries.values_mut() {
+    query.copies.retain(|object, _| removed.contains(object));
+    query.records.retain(|record, _| written.contains(record));
+    held.extend(query.records.keys().cloned());
+  }
+  for mutation in plan.mutations.values_mut() {
+    mutation.writes.retain(|record, _| held.contains(record));
+  }
 }
 
 /// A path place stands for "the same URL": `PUT /settings/opening-hours` makes `GET /settings`

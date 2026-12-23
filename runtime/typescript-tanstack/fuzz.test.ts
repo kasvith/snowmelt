@@ -112,7 +112,7 @@ function generate(seed: number): Case {
     ];
   }
   const plan: Plan = {
-    version: 3,
+    version: 4,
     objects: Object.fromEntries(
       OBJECTS.slice(0, 3).map((object) => [
         object,

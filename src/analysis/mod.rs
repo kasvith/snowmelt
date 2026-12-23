@@ -31,8 +31,20 @@ pub(crate) fn analyse(
     plan.queries.remove(&op.name);
     plan.mutations.remove(&op.name);
   }
+  plan::prune(&mut plan);
   if let Some(conventions) = conventions {
+    for name in &conventions.settled {
+      let refused = |why: String| format!("the conventions' `settled` has `{name}`: {why}");
+      if !ops.iter().any(|op| op.name == *name) {
+        return Err(refused(crate::explain::unknown(ops, name)));
+      }
+      let mutation = plan.mutations.get_mut(name);
+      mutation
+        .ok_or_else(|| refused("it is not a mutation of the plan".into()))?
+        .settled = true;
+    }
     declare(&mut plan, ops, conventions)?;
+    only(&mut plan, ops, conventions)?;
     keep(&mut plan, ops, conventions)?;
   }
   let warnings = warnings(ops, &facts, &plan);
@@ -73,6 +85,50 @@ fn declare(plan: &mut Plan, ops: &[Operation], conventions: &Conventions) -> Res
       }
       set.insert(name.clone());
     }
+  }
+  Ok(())
+}
+
+/// Makes each listed object and query stale whole after its mutation, and keeps every other query
+/// the plan would make stale. A query added to the API later is kept too.
+fn only(plan: &mut Plan, ops: &[Operation], conventions: &Conventions) -> Result<(), String> {
+  for (name, listed) in &conventions.only {
+    let refused = |why: String| format!("the conventions' `[only]` has `{name}`: {why}");
+    if !ops.iter().any(|op| op.name == *name) {
+      return Err(refused(crate::explain::unknown(ops, name)));
+    }
+    let Some(mut mutation) = plan.mutations.get(name).cloned() else {
+      return Err(refused("it is not a mutation of the plan".into()));
+    };
+    let tables = [
+      ("invalidates", &conventions.invalidates),
+      ("resets", &conventions.resets),
+      ("keeps", &conventions.keeps),
+    ];
+    if let Some((table, _)) = tables.iter().find(|(_, table)| table.contains_key(name)) {
+      return Err(refused(format!("`[{table}]` has it too")));
+    }
+    for listed in listed {
+      if !plan.objects.contains_key(listed) {
+        // As in `[invalidates]`: a query's own name is a place only it collects.
+        let query = plan.queries.get_mut(listed);
+        let query =
+          query.ok_or_else(|| refused(format!("no object or query is named `{listed}`")))?;
+        query.collections.insert(listed.clone());
+      }
+      mutation.invalidates.insert(listed.clone());
+    }
+    let wanted = |query: &plan::Query| {
+      let mut places = query.collections.iter().chain(query.ids.keys());
+      places.any(|place| listed.contains(place))
+    };
+    mutation.keeps = plan
+      .queries
+      .iter()
+      .filter(|(query, facts)| !wanted(facts) && join::join(&mutation, query, facts).is_some())
+      .map(|(query, _)| query.clone())
+      .collect();
+    plan.mutations.insert(name.clone(), mutation);
   }
   Ok(())
 }

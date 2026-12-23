@@ -15,11 +15,14 @@ clients.
 - **Analysis:** finds objects from paths and id fields, and belongs-to and has-many links between
   them. It locates ids in inputs and responses. Three join rules decide what a mutation does to a
   query: every copy is stale, the copies with a matching id are stale, or it is untouched. The
-  result is `plan.json`, plan version 3.
-- **`snowmelt.toml`:** `package`, `strip`, `ids`, `keys`, `tenant` and `queries`, and the tables `[invalidates]`
+  result is `plan.json`, plan version 4.
+- **Shown at once:** a record a mutation answers with replaces its cached copies, and an object a
+  `DELETE` removes leaves lists and the cache, before any refetch. `meta: { snowmelt: false }`
+  turns the package off for one call.
+- **`snowmelt.toml`:** `package`, `strip`, `ids`, `keys`, `tenant`, `queries` and `settled`, and the tables `[invalidates]`
   and `[resets]` for account-wide mutations the description cannot express. Either table takes a
   query's name too, for a link to one query. `[keeps]` names the queries a mutation leaves as they
-  are.
+  are, and `[only]` the only ones it makes stale.
 - **API client:** the package sends every call through one `request` function, written around
   `fetch` or an existing client ([docs/api-client.md](docs/api-client.md)).
 - **Run time:** after a successful mutation, matching queries are invalidated or reset. A fetch in

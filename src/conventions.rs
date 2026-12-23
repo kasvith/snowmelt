@@ -18,12 +18,16 @@ pub struct Conventions {
   pub tenant: Vec<String>,
   /// POSTs that only read: each is planned and written as a query.
   pub queries: Vec<String>,
+  /// Mutations that refresh when they fail too: the server may have changed something.
+  pub settled: Vec<String>,
   /// Mutation → objects it makes stale that its input and response never name.
   pub invalidates: BTreeMap<String, Vec<String>>,
   /// Mutation → objects whose data it replaces: their queries are reset.
   pub resets: BTreeMap<String, Vec<String>>,
   /// Mutation → queries it leaves as they are, each by its name or as an object's queries.
   pub keeps: BTreeMap<String, Vec<String>>,
+  /// Mutation → the only objects and queries it makes stale, in place of what the plan finds.
+  pub only: BTreeMap<String, Vec<String>>,
 }
 
 impl Default for Conventions {
@@ -35,9 +39,11 @@ impl Default for Conventions {
       keys: Vec::new(),
       tenant: vec!["user".into()],
       queries: Vec::new(),
+      settled: Vec::new(),
       invalidates: BTreeMap::new(),
       resets: BTreeMap::new(),
       keeps: BTreeMap::new(),
+      only: BTreeMap::new(),
     }
   }
 }
