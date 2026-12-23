@@ -56,7 +56,23 @@ snowmelt explain tests/fixtures/brokerage.json depositToWallet --conventions tes
 
 Each takes `--conventions <file>` (default: a `snowmelt.toml` beside the definition), `--format <input>`
 (default: the kind the text is) and `--target <output>` (default: `typescript-tanstack`). `build`
-also takes `--deny <warning kind>`. `snowmelt build --help` lists the names.
+also takes `--deny <warning kind>`, which makes the build fail when a warning of that kind exists.
+
+### Warnings
+
+`build` prints each kind with a count, and `REPORT.md` lists every item.
+
+| Kind | What it means | What to do |
+| --- | --- | --- |
+| `no-invalidation` | A mutation makes no query stale. | Name what it changes in `[invalidates]`, or list it in `queries` if it only reads. |
+| `no-response` | An operation describes no response: a query is typed `unknown`, and a mutation carries no id in its answer. | Describe the response in the API description. |
+| `unmatched-id` | A field looks like an id and names no object. | Add the name to `keys`, or change `ids` if the API ends id names another way. |
+| `loose-match` | An id name matched an object by its ending, such as `sourceWalletId` as `wallet`. | Check that the match is right. |
+| `optional-id` | A mutation's only ids of an object are in request fields that may be left out, so the object's queries may not refresh. | Name the object in `[invalidates]`. |
+| `bad-ref` | A `$ref` leads nowhere. | Fix the API description. |
+| `cut` | A schema is too deep or too large to walk in full, so ids past the cut are not found. | Name what is missed in `[invalidates]`. |
+| `name-clash` | Two names would be written as one, so one was changed. | Rename one in the API description if the new name matters. |
+| `unknown-type` | A schema part says no type and is written as `unknown`. | Give it a type in the API description. |
 
 ## Using the package
 
