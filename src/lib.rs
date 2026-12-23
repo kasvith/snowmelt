@@ -31,11 +31,12 @@ pub use report::summary;
 use model::Model;
 
 /// Every kind of warning, in the order the report lists them.
-pub const KINDS: [&str; 8] = [
+pub const KINDS: [&str; 9] = [
   "no-invalidation",
   "no-response",
   "unmatched-id",
   "loose-match",
+  "optional-id",
   "bad-ref",
   "cut",
   "name-clash",
@@ -141,6 +142,9 @@ pub fn compile(
 ) -> Result<Compiled, String> {
   let Read { mut model, kind } = input.read(text, conventions)?;
   model.settle()?;
+  if let Some(conventions) = conventions {
+    declare_queries(&mut model.operations, &conventions.queries)?;
+  }
   let (plan, found) = analysis::analyse(&model, conventions)?;
   let warnings = merge(&[&model.warnings, &found]);
   Ok(Compiled {
@@ -150,6 +154,25 @@ pub fn compile(
     plan,
     warnings,
   })
+}
+
+/// A POST the conventions list under `queries` only reads, which a description cannot say.
+fn declare_queries(ops: &mut [model::Operation], names: &[String]) -> Result<(), String> {
+  for name in names {
+    let refused = |why: String| format!("the conventions' `queries` has `{name}`: {why}");
+    let Some(op) = ops.iter_mut().find(|op| op.name == *name) else {
+      return Err(refused(explain::unknown(ops, name)));
+    };
+    if op.is_query() {
+      return Err(refused("it is a query already".into()));
+    }
+    // Only a POST has a run-time call that sends a body from a query.
+    if !op.queryable {
+      return Err(refused("only a POST can be a query".into()));
+    }
+    op.kind = model::Kind::Query;
+  }
+  Ok(())
 }
 
 /// What `build` writes and warns about for one target.

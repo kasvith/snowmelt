@@ -12,6 +12,8 @@ pub(crate) struct Found {
   pub own: bool,
   /// Inside a list.
   pub listed: bool,
+  /// May be left out or null: a field that is not required, or anything inside one.
+  pub optional: bool,
   /// A record naming what it belongs to: not a reason to refetch a query that shows it.
   pub link: bool,
 }
@@ -24,6 +26,7 @@ impl Found {
       lookup,
       own: false,
       listed: false,
+      optional: false,
       link: false,
     }
   }
@@ -38,6 +41,13 @@ const DEEPEST: usize = 64;
 // ponytail: a type graph that fans out without a loop costs visits exponential in its depth; this
 // stops it, at the price of missing ids past the budget, which a `cut` warning names.
 const BUDGET: usize = 20_000;
+
+/// What a place is under: a list, and something that may be left out or null.
+#[derive(Clone, Copy)]
+struct Under {
+  listed: bool,
+  optional: bool,
+}
 
 struct Walk<'v> {
   out: Vec<Found>,
@@ -63,7 +73,7 @@ impl Analysis<'_> {
   ///
   /// A level is a field, a list item or a member of a union or an intersection; following a
   /// reference is none.
-  pub(crate) fn ids_in(&self, ty: Option<&Type>, root: &str) -> (Vec<Found>, bool) {
+  pub(crate) fn ids_in(&self, ty: Option<&Type>, root: &str, optional: bool) -> (Vec<Found>, bool) {
     let mut walk = Walk {
       out: Vec::new(),
       seen: Vec::new(),
@@ -71,7 +81,11 @@ impl Analysis<'_> {
       cut: false,
     };
     if let Some(ty) = ty.and_then(Type::content) {
-      self.walk(ty, root, None, false, 0, &mut walk);
+      let under = Under {
+        listed: false,
+        optional,
+      };
+      self.walk(ty, root, None, under, 0, &mut walk);
     }
     (walk.out, walk.cut)
   }
@@ -81,7 +95,7 @@ impl Analysis<'_> {
     ty: &'v Type,
     at: &str,
     own: Option<&'v str>,
-    listed: bool,
+    under: Under,
     depth: usize,
     walk: &mut Walk<'v>,
   ) {
@@ -91,7 +105,7 @@ impl Analysis<'_> {
     }
     walk.visits = walk.visits.saturating_add(1);
     let mark = walk.seen.len();
-    self.inside(ty, at, own, listed, depth, walk);
+    self.inside(ty, at, own, under, depth, walk);
     walk.seen.truncate(mark);
   }
 
@@ -101,7 +115,7 @@ impl Analysis<'_> {
     ty: &'v Type,
     at: &str,
     own: Option<&'v str>,
-    listed: bool,
+    under: Under,
     depth: usize,
     walk: &mut Walk<'v>,
   ) {
@@ -114,15 +128,27 @@ impl Analysis<'_> {
         walk.seen.push(name);
         let own = self.records.get(name).map(String::as_str).or(own);
         if let Some(named) = self.types.get(name.as_str()) {
-          self.inside(named, at, own, listed, depth, walk);
+          self.inside(named, at, own, under, depth, walk);
         }
       }
-      Type::Nullable(inner) => self.inside(inner, at, own, listed, depth, walk),
+      Type::Nullable(inner) => self.inside(
+        inner,
+        at,
+        own,
+        Under {
+          optional: true,
+          ..under
+        },
+        depth,
+        walk,
+      ),
       Type::Object { fields, .. } => {
         for field in fields.iter().filter(|field| placeable(&field.name)) {
           let name = &field.name;
           let place = format!("{at}.{name}");
           let is_own = *name == self.bare;
+          let optional = under.optional || !field.required || matches!(field.ty, Type::Nullable(_));
+          let under = Under { optional, ..under };
           let lookup = match own {
             Some(object) if is_own => Lookup::Object(object.to_string()),
             _ if is_own => Lookup::NotId,
@@ -131,17 +157,31 @@ impl Analysis<'_> {
           if lookup != Lookup::NotId {
             walk.out.push(Found {
               own: is_own,
-              listed,
+              listed: under.listed,
+              optional,
               ..Found::new(name, place.clone(), lookup)
             });
           }
-          self.walk(&field.ty, &place, None, listed, deeper, walk);
+          self.walk(&field.ty, &place, None, under, deeper, walk);
         }
       }
-      Type::List(item) => self.walk(item, &format!("{at}[]"), own, true, deeper, walk),
+      Type::List(item) => self.walk(
+        item,
+        &format!("{at}[]"),
+        own,
+        Under {
+          listed: true,
+          ..under
+        },
+        deeper,
+        walk,
+      ),
       Type::Union(members) | Type::All(members) => {
+        // A value is one member of a union, so a field of a member may not be there.
+        let optional = under.optional || matches!(ty, Type::Union(_));
+        let under = Under { optional, ..under };
         for member in members.iter().filter(|member| walked(member)) {
-          self.walk(member, at, own, listed, deeper, walk);
+          self.walk(member, at, own, under, deeper, walk);
         }
       }
       _ => {}

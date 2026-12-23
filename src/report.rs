@@ -84,6 +84,10 @@ fn says(warning: &Warning) -> String {
       "id name matched an object by its ending",
       "id names matched an object by their ending",
     ),
+    "optional-id" => (
+      "mutation may leave out its only id of an object",
+      "mutations may leave out their only id of an object",
+    ),
     "bad-ref" => ("$ref leads nowhere", "$refs lead nowhere"),
     "cut" => (
       "schema is too deep or too large to walk in full",
@@ -163,6 +167,20 @@ pub(crate) fn markdown(compiled: &Compiled, warnings: &[Warning]) -> String {
     .iter()
     .flat_map(Conventions::declarations)
     .map(|(table, mutation, objects)| format!("- `{mutation}` {table} {}", quoted(objects)))
+    .chain(
+      compiled
+        .conventions
+        .iter()
+        .flat_map(|conventions| &conventions.queries)
+        .map(|query| format!("- `{query}` is a query")),
+    )
+    .chain(
+      compiled
+        .conventions
+        .iter()
+        .flat_map(|conventions| &conventions.keeps)
+        .map(|(mutation, kept)| format!("- `{mutation}` keeps {}", quoted(kept))),
+    )
     .collect();
   if !declared.is_empty() {
     out.push(String::new());

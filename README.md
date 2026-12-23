@@ -98,15 +98,28 @@ Every key is optional.
 - `ids`: how an id name ends, one then many (default: `["Id", "Ids"]`).
 - `keys`: names that are ids as they are, each its own object.
 - `tenant`: objects that are on every record, so a field that names one is no link (default: `["user"]`).
+- `queries`: POSTs that only read, such as a search or a check. Each is planned and written as a
+  query: it refreshes nothing, and mutations make it stale.
 - `[invalidates]`: mutation → objects it makes stale at every id, beside what the plan finds.
+  A query's name in place of an object makes that one query stale, where nothing in the description
+  links the two.
 - `[resets]`: mutation → objects whose queries are reset.
+- `[keeps]`: mutation → queries it leaves as they are, whatever the plan finds. A query's name keeps
+  that query; an object's name keeps every query of the object. A line that keeps nothing the
+  mutation would make stale is refused.
 
 ```toml
+queries = ["searchBooks"]
+
 [invalidates]
 syncShelves = ["book", "shelf"]
+renameShelf = ["searchBooks"]
 
 [resets]
 clearLibrary = ["book", "loan"]
+
+[keeps]
+markBookSeen = ["searchBooks"]
 ```
 
 Both tables also reach every object that a listed object invalidates. Invalidate when the data is

@@ -49,6 +49,9 @@ pub struct Mutation {
   /// Objects whose queries lose their data; a query it resets is not also invalidated.
   #[serde(skip_serializing_if = "BTreeSet::is_empty")]
   pub resets: BTreeSet<String>,
+  /// Queries it leaves as they are, whatever else it says.
+  #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+  pub keeps: BTreeSet<String>,
 }
 
 pub(crate) fn json(plan: &Plan) -> String {
@@ -89,20 +92,19 @@ impl Analysis<'_> {
       .collect();
     for param in op.sent(Part::Query).filter(|p| placeable(&p.name)) {
       let lookup = self.object_of(&param.name);
-      ids.push(Found::new(
-        &param.name,
-        format!("input.{}", param.name),
-        lookup,
-      ));
+      ids.push(Found {
+        optional: !param.required,
+        ..Found::new(&param.name, format!("input.{}", param.name), lookup)
+      });
     }
     let mut cut = Vec::new();
     for field in op.sent(Part::Body) {
       let root = format!("input.{}", field.name);
-      let (body, body_cut) = self.ids_in(Some(&field.ty), &root);
+      let (body, body_cut) = self.ids_in(Some(&field.ty), &root, false);
       ids.extend(body);
       cut.extend(body_cut.then_some(root));
     }
-    let (mut shows, response_cut) = self.ids_in(op.response.as_ref(), "response");
+    let (mut shows, response_cut) = self.ids_in(op.response.as_ref(), "response", false);
     cut.extend(response_cut.then(|| "response".to_string()));
     self.mark_links(&mut shows);
     let mut collections = self.collections(segments);

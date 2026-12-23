@@ -39,7 +39,10 @@ fn through<'p>(query: &'p Query, objects: &BTreeSet<String>, ids: &Places) -> Ve
 }
 
 /// The join, for one mutation and one query.
-pub(crate) fn join<'p>(mutation: &'p Mutation, query: &'p Query) -> Option<Hit<'p>> {
+pub(crate) fn join<'p>(mutation: &'p Mutation, name: &str, query: &'p Query) -> Option<Hit<'p>> {
+  if mutation.keeps.contains(name) {
+    return None;
+  }
   let reset = through(query, &mutation.resets, &Places::new());
   let whole = through(query, &mutation.invalidates, &mutation.ids);
   let by_id: Vec<&str> = query
@@ -68,8 +71,8 @@ pub(crate) enum Class {
 pub(crate) fn class(plan: &Plan, mutation: &Mutation) -> Class {
   let hits: Vec<Hit> = plan
     .queries
-    .values()
-    .filter_map(|query| join(mutation, query))
+    .iter()
+    .filter_map(|(name, query)| join(mutation, name, query))
     .collect();
   if hits.is_empty() {
     Class::NoInvalidation

@@ -29,8 +29,16 @@ pub fn explain(compiled: &Compiled, name: &str) -> Result<String, String> {
         .iter()
         .map(|object| ("resets", object.as_str(), String::new())),
     );
+    facts.extend(
+      mutation
+        .keeps
+        .iter()
+        .map(|query| ("keeps", query.as_str(), String::new())),
+    );
     for (query_name, query) in &plan.queries {
-      hits.extend(join(mutation, query).map(|hit| (query_name.as_str(), &query.ids, hit)));
+      hits.extend(
+        join(mutation, query_name, query).map(|hit| (query_name.as_str(), &query.ids, hit)),
+      );
     }
     "query"
   } else if let Some(query) = plan.queries.get(name) {
@@ -42,7 +50,9 @@ pub fn explain(compiled: &Compiled, name: &str) -> Result<String, String> {
         .map(|object| ("collections", object.as_str(), String::new())),
     );
     for (mutation_name, mutation) in &plan.mutations {
-      hits.extend(join(mutation, query).map(|hit| (mutation_name.as_str(), &mutation.ids, hit)));
+      hits.extend(
+        join(mutation, name, query).map(|hit| (mutation_name.as_str(), &mutation.ids, hit)),
+      );
     }
     "mutation"
   } else {
