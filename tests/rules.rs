@@ -1741,6 +1741,7 @@ fn try_shelf(conventions: &str) -> Result<Compiled, String> {
     "Book": object(&["id", "title"]),
     "Group": object(&["id", "name"]),
     "Tag": object(&["id", "label"]),
+    "Loan": object(&["id", "due"]),
     "Shelf": { "oneOf": [object(&["id", "wall"]), object(&["id", "room"])] },
     "Author": object(&["id", "name"]),
     "BookDetail": { "allOf": [r("Book"), object(&["summary"])] },
@@ -1764,6 +1765,9 @@ fn try_shelf(conventions: &str) -> Result<Compiled, String> {
     "/shelves/{bookId}": { "delete": done("unshelve") },
     "/shelves/{id}": { "get": op("getShelf", r("Shelf")), "patch": op("moveShelf", r("Shelf")) },
     "/tags": { "post": op("createTag", r("Tag")) },
+    // A query parameter named `body` leaves `listLoans` out of the plan.
+    "/loans": { "get": with_query(op("listLoans", list(r("Loan"))), &["body"]) },
+    "/loans/{id}": { "patch": op("renewLoan", r("Loan")) },
     "/tags/{.}": { "delete": done("deleteTag") },
     "/authors/{id}": { "get": op("getAuthor", r("Author")) },
   });
@@ -1920,6 +1924,12 @@ fn a_removal_or_a_write_the_conventions_cannot_mean_is_refused() {
     ),
     (
       "[writes]\ndeleteBook = []",
+      "the plan found that it writes nothing",
+    ),
+    // It answers with a loan, and the one query that holds loans is left out of the plan: there
+    // is no write to turn off.
+    (
+      "[writes]\nrenewLoan = []",
       "the plan found that it writes nothing",
     ),
     (

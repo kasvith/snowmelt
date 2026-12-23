@@ -31,6 +31,8 @@ pub(crate) fn analyse(
     plan.queries.remove(&op.name);
     plan.mutations.remove(&op.name);
   }
+  // Before, so that a line is judged by what the plan keeps; after, for what the line took away.
+  plan::prune(&mut plan);
   if let Some(conventions) = conventions {
     effects(&mut plan, ops, conventions)?;
   }
