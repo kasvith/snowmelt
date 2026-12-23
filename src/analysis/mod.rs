@@ -9,7 +9,7 @@ pub(crate) mod plan;
 
 use std::collections::BTreeMap;
 
-use crate::model::{Model, Operation};
+use crate::model::{Model, Operation, Part};
 use crate::{Conventions, Warning};
 use join::{class, Class};
 use objects::{Analysis, Lookup};
@@ -30,6 +30,9 @@ pub(crate) fn analyse(
   for op in ops.iter().filter(|op| !op.flat()) {
     plan.queries.remove(&op.name);
     plan.mutations.remove(&op.name);
+  }
+  if let Some(conventions) = conventions {
+    effects(&mut plan, ops, conventions)?;
   }
   plan::prune(&mut plan);
   if let Some(conventions) = conventions {
@@ -84,6 +87,57 @@ fn declare(plan: &mut Plan, ops: &[Operation], conventions: &Conventions) -> Res
         return Err(refused(format!("no object or query is named `{name}`")));
       }
       set.insert(name.clone());
+    }
+  }
+  Ok(())
+}
+
+/// What the conventions say a mutation's answer shows at once, in place of what the plan found: the
+/// objects it removes, and no written record.
+fn effects(plan: &mut Plan, ops: &[Operation], conventions: &Conventions) -> Result<(), String> {
+  let tables = [
+    ("removes", &conventions.removes),
+    ("writes", &conventions.writes),
+  ];
+  for (table, declared) in tables {
+    for (name, listed) in declared {
+      let refused = |why: String| format!("the conventions' `[{table}]` has `{name}`: {why}");
+      let op = ops.iter().find(|op| op.name == *name);
+      let op = op.ok_or_else(|| refused(crate::explain::unknown(ops, name)))?;
+      let Some(mutation) = plan.mutations.get_mut(name) else {
+        return Err(refused("it is not a mutation of the plan".into()));
+      };
+      let found = if table == "removes" {
+        &mut mutation.removes
+      } else {
+        &mut mutation.writes
+      };
+      // An empty list turns off what the plan found; one that turns off nothing is a mistake.
+      if listed.is_empty() && found.is_empty() {
+        return Err(refused(format!("the plan found that it {table} nothing")));
+      }
+      found.clear();
+      if table == "writes" && !listed.is_empty() {
+        return Err(refused(
+          "only an empty list is known, which keeps its answer out of every query".into(),
+        ));
+      }
+      for object in listed {
+        if !plan.objects.contains_key(object) {
+          return Err(refused(format!("no object is named `{object}`")));
+        }
+        // Only an id in the path says which one is gone.
+        let in_path = |place: &&String| {
+          let mut path = op.sent(Part::Path);
+          path.any(|param| **place == format!("input.{}", param.name))
+        };
+        let places = mutation.ids.get(object).into_iter().flatten();
+        let places: std::collections::BTreeSet<String> = places.filter(in_path).cloned().collect();
+        if places.is_empty() {
+          return Err(refused(format!("its path has no id of `{object}`")));
+        }
+        mutation.removes.insert(object.clone(), places);
+      }
     }
   }
   Ok(())

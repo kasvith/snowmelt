@@ -22,7 +22,8 @@ clients.
 - **`snowmelt.toml`:** `package`, `strip`, `ids`, `keys`, `tenant`, `queries` and `settled`, and the tables `[invalidates]`
   and `[resets]` for account-wide mutations the description cannot express. Either table takes a
   query's name too, for a link to one query. `[keeps]` names the queries a mutation leaves as they
-  are, and `[only]` the only ones it makes stale.
+  are, and `[only]` the only ones it makes stale. `[removes]` and `[writes]` correct what
+  the plan found a mutation's answer shows at once.
 - **API client:** the package sends every call through one `request` function, written around
   `fetch` or an existing client ([docs/api-client.md](docs/api-client.md)).
 - **Run time:** after a successful mutation, matching queries are invalidated or reset. A fetch in
